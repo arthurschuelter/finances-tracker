@@ -32,6 +32,10 @@ type QuoteResponse struct {
 	Results []Quote `json:"results"`
 }
 
+type SymbolsResponse struct {
+	Symbols []cache.Symbol `json:"symbols"`
+}
+
 var API_URL = "https://api.hgbrasil.com/finance/stock_price?key=%s&symbol=%s"
 
 func main() {
@@ -71,18 +75,32 @@ func main() {
 		PrintSymbol(Quote{Symbol: strings.ToUpper(curAsset.Symbol), RegularMarketPrice: price}, curAsset)
 	}
 
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /symbols", HandleSymbols(symbols))
+
 	s := http.Server{
 		Addr:         ":8080",
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 90 * time.Second,
 		IdleTimeout:  120 * time.Second,
-		// Handler:      HelloHandler{},
+		Handler:      mux,
 	}
 
+	log.Printf("listening on %s", s.Addr)
 	err = s.ListenAndServe()
 	if err != nil {
 		if err != http.ErrServerClosed {
 			panic(err)
+		}
+	}
+}
+
+// HandleSymbols serves the current symbol prices as JSON.
+func HandleSymbols(symbols []cache.Symbol) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(SymbolsResponse{Symbols: symbols}); err != nil {
+			log.Printf("write symbols response: %v", err)
 		}
 	}
 }
@@ -127,7 +145,7 @@ func PrintSymbol(quote Quote, asset Asset) {
 	fmt.Printf("Quantity: %.d\n", asset.Quantity)
 	fmt.Printf("Average Price: %.2f\n", asset.AverageCost)
 	fmt.Printf("Stock Price: %.2f\n", quote.RegularMarketPrice)
-	fmt.Printf("Variation: R$ %.2f (%.4f)\n", quote.RegularMarketPrice*float64(asset.Quantity)-asset.TotalCost, quote.RegularMarketPrice/asset.AverageCost)
+	fmt.Printf("Variation: R$ %.2f (%.4f%%)\n", quote.RegularMarketPrice*float64(asset.Quantity)-asset.TotalCost, 100*quote.RegularMarketPrice/asset.AverageCost)
 	// fmt.Printf("Logo URL: %s\n", quote.LogoUrl)
 
 	fmt.Println()
