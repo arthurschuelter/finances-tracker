@@ -1,4 +1,4 @@
-.PHONY: help api build test fmt vet tidy clean
+.PHONY: help api build test fmt vet lint lint-fix tidy clean
 
 BINARY := bin/api
 PKG := ./api
@@ -20,6 +20,12 @@ fmt:
 
 vet:
 	go vet ./...
+
+lint:
+	golangci-lint run ./...
+
+lint-fix:
+	golangci-lint run --fix ./...
 
 tidy:
 	go mod tidy

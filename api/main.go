@@ -104,7 +104,7 @@ func GetSymbols(apiToken string, assets []Asset) ([]cache.Symbol, error) {
 		}
 		var data QuoteResponse
 		decodeErr := json.NewDecoder(resp.Body).Decode(&data)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if decodeErr != nil {
 			return nil, fmt.Errorf("decode %s response: %w", asset.Symbol, decodeErr)
 		}
