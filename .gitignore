@@ -1,6 +1,7 @@
 # Custom .gitignore
 .env
 *.json
+bin/
 
 # Default Go .gitignore
 # Binaries for programs and plugins

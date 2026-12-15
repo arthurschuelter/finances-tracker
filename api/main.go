@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/arthurschuelter/finances/cache"
+	"github.com/arthurschuelter/finances/api/cache"
 	"github.com/joho/godotenv"
 )
 
