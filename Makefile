@@ -1,4 +1,4 @@
-.PHONY: help api build test fmt vet lint lint-fix tidy clean
+.PHONY: help api tui build test fmt vet lint lint-fix tidy clean
 
 BINARY := bin/api
 PKG := ./api
@@ -8,6 +8,9 @@ help:
 
 api:
 	go run $(PKG)
+
+tui:
+	go run ./tui
 
 build:
 	go build -o $(BINARY) $(PKG)
