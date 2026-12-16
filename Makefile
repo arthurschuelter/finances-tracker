@@ -1,7 +1,7 @@
 .PHONY: help api tui build test fmt vet lint lint-fix tidy clean
 
 BINARY := bin/api
-PKG := ./api
+PKG := ./cmd/api
 
 help: 
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  %-8s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -10,7 +10,7 @@ api:
 	go run $(PKG)
 
 tui:
-	go run ./tui
+	go run ./cmd/tui
 
 build:
 	go build -o $(BINARY) $(PKG)

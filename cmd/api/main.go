@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/arthurschuelter/plutus/api/cache"
+	"github.com/arthurschuelter/plutus/cmd/api/cache"
 	"github.com/joho/godotenv"
 )
 
