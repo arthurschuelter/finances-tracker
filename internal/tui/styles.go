@@ -4,9 +4,9 @@ import "github.com/charmbracelet/lipgloss"
 
 var (
 	titleStyle            = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("205"))
+	subtitleStyle         = lipgloss.NewStyle().Faint(true)
 	menuItemStyle         = lipgloss.NewStyle().PaddingLeft(2)
 	menuSelectedStyle     = lipgloss.NewStyle().PaddingLeft(2).Bold(true).Foreground(lipgloss.Color("205"))
-	subtitleStyle         = lipgloss.NewStyle().Faint(true)
 	headerStyle           = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("39"))
 	selectedStyle         = lipgloss.NewStyle().Background(lipgloss.Color("237")).Bold(true)
 	selectedPositiveStyle = lipgloss.NewStyle().Background(lipgloss.Color("237")).Bold(true).Foreground(lipgloss.Color("42"))

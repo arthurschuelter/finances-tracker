@@ -14,12 +14,25 @@ const (
 	tableWidth     = 68
 )
 
+func headerStocks() string {
+	var h strings.Builder
+	h.WriteString(titleStyle.Render("Plutus"))
+	h.WriteString("\n")
+	h.WriteString(subtitleStyle.Render("Listing all stocks"))
+	h.WriteString("\n\n")
+	return h.String()
+}
+
+func footerStocks() string {
+	var f strings.Builder
+	f.WriteString(footerStyle.Render("esc back • ↑/↓ or j/k move • g/G top/bottom • r reload • q quit"))
+	f.WriteString("\n")
+	return f.String()
+}
+
 func (m Model) viewStocks() string {
 	var b strings.Builder
-	b.WriteString(titleStyle.Render("Plutus"))
-	b.WriteString("\n")
-	b.WriteString(subtitleStyle.Render("Listing all stocks"))
-	b.WriteString("\n\n")
+	b.WriteString(headerStocks())
 
 	if m.loading {
 		b.WriteString("Loading symbols...\n")
@@ -49,8 +62,7 @@ func (m Model) viewStocks() string {
 		b.WriteString("\n")
 	}
 
-	b.WriteString(footerStyle.Render("esc back • ↑/↓ or j/k move • g/G top/bottom • r reload • q quit"))
-	b.WriteString("\n")
+	b.WriteString(footerStocks())
 	return b.String()
 }
 
@@ -59,7 +71,7 @@ func (m Model) updateStocks(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "q", "ctrl+c":
 		return m, tea.Quit
 	case "esc":
-		m.screen = screenMainMenu
+		return m.navigateTo(screenMainMenu)
 	case "up", "k":
 		if m.cursor > 0 {
 			m.cursor--
@@ -68,14 +80,6 @@ func (m Model) updateStocks(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.cursor < len(m.symbols)-1 {
 			m.cursor++
 		}
-	case "pgup":
-		m.cursor -= m.visibleRows()
-	case "pgdown":
-		m.cursor += m.visibleRows()
-	case "g", "home":
-		m.cursor = 0
-	case "G", "end":
-		m.cursor = max(0, len(m.symbols)-1)
 	case "r":
 		m.loading = true
 		m.err = nil
