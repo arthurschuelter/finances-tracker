@@ -1,14 +1,16 @@
 package tui
 
 import (
+	"fmt"
+	"io"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
 const (
 	mainMenuSubtitle = "Portfolio navigator"
-	mainMenuHelp     = "↑/↓ or j/k select • enter open • q quit"
 )
 
 func opens(target screen) func(Model) (Model, tea.Cmd) {
@@ -20,6 +22,41 @@ var mainMenuOptions = []menuOption{
 	{"Quit", func(m Model) (Model, tea.Cmd) { return m, tea.Quit }},
 }
 
+type menuDelegate struct{}
+
+func (menuDelegate) Render(w io.Writer, m list.Model, index int, item list.Item) {
+	option, ok := item.(menuOption)
+	if !ok {
+		return
+	}
+	if index == m.Index() {
+		_, _ = fmt.Fprint(w, menuSelectedStyle.Render("> "+option.label))
+		return
+	}
+	_, _ = fmt.Fprint(w, menuItemStyle.Render(option.label))
+}
+
+func (menuDelegate) Height() int                             { return 1 }
+func (menuDelegate) Spacing() int                            { return 0 }
+func (menuDelegate) Update(_ tea.Msg, _ *list.Model) tea.Cmd { return nil }
+
+func buildMainMenu(width, height int) list.Model {
+	items := make([]list.Item, 0, len(mainMenuOptions))
+	for _, option := range mainMenuOptions {
+		items = append(items, option)
+	}
+
+	menu := list.New(items, menuDelegate{}, width, height)
+	menu.SetShowTitle(false)
+	menu.SetShowFilter(false)
+	menu.SetFilteringEnabled(false)
+	menu.SetShowStatusBar(false)
+	menu.SetShowPagination(false)
+	menu.SetShowHelp(false)
+	menu.DisableQuitKeybindings()
+	return menu
+}
+
 func headerMainMenu() string {
 	var h strings.Builder
 	h.WriteString(titleStyle.Render(appName))
@@ -29,28 +66,15 @@ func headerMainMenu() string {
 	return h.String()
 }
 
-func footerMainMenu() string {
-	var f strings.Builder
-	f.WriteString("\n")
-	f.WriteString(footerStyle.Render(mainMenuHelp))
-	f.WriteString("\n")
-	return f.String()
-}
-
 func (m Model) viewMainMenu() string {
 	var b strings.Builder
 
 	b.WriteString(headerMainMenu())
-	for i, item := range mainMenuOptions {
-		if i == m.menuCursor {
-			b.WriteString(menuSelectedStyle.Render("> " + item.label))
-		} else {
-			b.WriteString(menuItemStyle.Render(item.label))
-		}
-		b.WriteString("\n")
-	}
+	b.WriteString(m.mainMenu.View())
+	b.WriteString("\n")
+	b.WriteString(m.help.View(menuKeys))
+	b.WriteString("\n")
 
-	b.WriteString(footerMainMenu())
 	return b.String()
 }
 
@@ -58,12 +82,13 @@ func (m Model) updateMainMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q", "ctrl+c":
 		return m, tea.Quit
-	case "up", "k":
-		m.menuCursor = clamp(m.menuCursor-1, 0, len(mainMenuOptions)-1)
-	case "down", "j":
-		m.menuCursor = clamp(m.menuCursor+1, 0, len(mainMenuOptions)-1)
 	case "enter", " ":
-		return mainMenuOptions[m.menuCursor].activate(m)
+		if item, ok := m.mainMenu.SelectedItem().(menuOption); ok {
+			return item.activate(m)
+		}
 	}
-	return m, nil
+
+	var cmd tea.Cmd
+	m.mainMenu, cmd = m.mainMenu.Update(msg)
+	return m, cmd
 }

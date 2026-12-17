@@ -5,17 +5,33 @@ import (
 	"strings"
 
 	"github.com/arthurschuelter/plutus/cmd/api/cache"
+	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 const (
 	nameWidth      = 24
-	prefixColumns  = "%-24s %-5s %6s %12s %12s "
+	classWidth     = 5
+	qtyWidth       = 6
+	avgPriceWidth  = 12
+	priceWidth     = 12
 	variationWidth = 26
-	tableWidth     = 90
+	tableWidth     = nameWidth + classWidth + qtyWidth + avgPriceWidth + priceWidth + variationWidth + 2*6
 	stocksSubtitle = "Listing all stocks"
-	stocksHelp     = "esc back • ↑/↓ or j/k move • r reload • q quit"
 	stocksName     = "Stocks"
+)
+
+var (
+	stockColumns = []table.Column{
+		{Title: "Asset", Width: nameWidth},
+		{Title: "Class", Width: classWidth},
+		{Title: "Qty", Width: qtyWidth},
+		{Title: "Avg Price", Width: avgPriceWidth},
+		{Title: "Price", Width: priceWidth},
+		{Title: "Variation (R$ / %)", Width: variationWidth},
+	}
+	stockColumnWidths = []int{nameWidth, classWidth, qtyWidth, avgPriceWidth, priceWidth, variationWidth}
 )
 
 type stockRow struct {
@@ -32,7 +48,7 @@ func (m Model) rows() []stockRow {
 		quotes[strings.ToUpper(symbol.Name)] = symbol
 	}
 
-	cdbAsset := Asset{Class: ClassFix, Label: translateClass(ClassFix), Quantity: 1, TotalCost: 0, AverageCost: 0}
+	cdbAsset := Asset{Class: ClassFix, Label: "Renda Fixa", Quantity: 1, TotalCost: 0, AverageCost: 0}
 	// treasureAsset := Asset{Class: ClassTreasure, Label: translateClass(ClassTreasure), Quantity: 1, TotalCost: 0, AverageCost: 0}
 
 	rows := make([]stockRow, 0, len(m.assets)+len(m.symbols))
@@ -52,7 +68,7 @@ func (m Model) rows() []stockRow {
 
 func AssetToRow(asset Asset, quotes map[string]cache.Symbol) stockRow {
 	stockRow := stockRow{
-		name:     truncate(asset.Label, nameWidth),
+		name:     truncate(asset.Name(), nameWidth),
 		asset:    asset,
 		hasAsset: true,
 		price:    0,
@@ -74,6 +90,65 @@ func AssetToRow(asset Asset, quotes map[string]cache.Symbol) stockRow {
 	return stockRow
 }
 
+func buildStocksTable(m Model) table.Model {
+	styles := table.DefaultStyles()
+	styles.Header = headerStyle.Padding(0, 1)
+	styles.Cell = lipgloss.NewStyle().Padding(0, 1)
+	styles.Selected = lipgloss.NewStyle().Background(lipgloss.Color("237")).Bold(true)
+
+	return table.New(
+		table.WithColumns(stockColumns),
+		table.WithRows(m.stockTableRows()),
+		table.WithFocused(true),
+		table.WithWidth(tableWidth),
+		table.WithHeight(10),
+		table.WithStyles(styles),
+	)
+}
+
+func (m Model) stockTableRows() []table.Row {
+	rows := m.rows()
+	result := make([]table.Row, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, formatStockRow(row))
+	}
+	return result
+}
+
+func formatStockRow(row stockRow) table.Row {
+	if !row.hasAsset || row.asset.Quantity == 0 {
+		price := "-"
+		if row.hasPrice {
+			price = fmt.Sprintf("%.2f", row.price)
+		}
+		return table.Row{row.name, "-", "-", "-", price, "-"}
+	}
+
+	asset := row.asset
+	averageCost := asset.TotalCost / float64(asset.Quantity)
+	price := "-"
+	variationText := "-"
+	if row.hasPrice {
+		price = fmt.Sprintf("%.2f", row.price)
+		variation := row.price*float64(asset.Quantity) - asset.TotalCost
+		pct := 0.0
+		if averageCost != 0 {
+			pct = 100 * row.price / averageCost
+		}
+		variationText = fmt.Sprintf("R$ %.2f (%.2f%%)", variation, pct)
+	}
+
+	class := translateClass(asset.Class)
+	return table.Row{
+		row.name,
+		class,
+		fmt.Sprintf("%d", asset.Quantity),
+		fmt.Sprintf("%.2f", averageCost),
+		price,
+		variationText,
+	}
+}
+
 func headerStocks() string {
 	var h strings.Builder
 	h.WriteString(titleStyle.Render(appName))
@@ -81,13 +156,6 @@ func headerStocks() string {
 	h.WriteString(subtitleStyle.Render(stocksSubtitle))
 	h.WriteString("\n\n")
 	return h.String()
-}
-
-func footerStocks() string {
-	var f strings.Builder
-	f.WriteString(footerStyle.Render(stocksHelp))
-	f.WriteString("\n")
-	return f.String()
 }
 
 func (m Model) viewStocks() string {
@@ -103,85 +171,91 @@ func (m Model) viewStocks() string {
 	} else if len(rows) == 0 {
 		b.WriteString("No assets to display.\n")
 	} else {
-		b.WriteString(headerStyle.Render(fmt.Sprintf("%s%*s", fmt.Sprintf(prefixColumns, "Asset", "Class", "Qty", "Avg Price", "Price"), variationWidth, "Variation (R$ / %)")))
+		b.WriteString(m.renderTable(rows))
 		b.WriteString("\n")
-
-		visible := m.visibleRows(len(rows))
-		start := 0
-		if m.cursor >= visible {
-			start = m.cursor - visible + 1
-		}
-		end := min(len(rows), start+visible)
-		for i := start; i < end; i++ {
-			b.WriteString(m.renderRow(rows[i], i == m.cursor))
-			b.WriteString("\n")
-		}
-
 		b.WriteString(separatorStyle.Render(strings.Repeat("─", tableWidth)))
 		b.WriteString("\n")
 		b.WriteString(m.renderTotalRow())
 		b.WriteString("\n")
 	}
 
-	b.WriteString(footerStocks())
+	b.WriteString(m.help.View(stocksKeys))
+	b.WriteString("\n")
 	return b.String()
 }
 
+func (m Model) renderTable(rows []stockRow) string {
+	header := make([]string, len(stockColumns))
+	for i, col := range stockColumns {
+		inner := lipgloss.NewStyle().Width(col.Width).MaxWidth(col.Width).Inline(true).Render(col.Title)
+		header[i] = headerStyle.Padding(0, 1).Render(inner)
+	}
+
+	cursor := m.table.Cursor()
+	visible := m.table.Height()
+	if visible < 1 {
+		visible = len(rows)
+	}
+	start := 0
+	if cursor >= visible {
+		start = cursor - visible + 1
+	}
+	end := min(len(rows), start+visible)
+
+	lines := make([]string, 0, 1+end-start)
+	lines = append(lines, lipgloss.JoinHorizontal(lipgloss.Top, header...))
+	for i := start; i < end; i++ {
+		lines = append(lines, m.renderTableRow(rows[i], i == cursor))
+	}
+	return lipgloss.NewStyle().Height(visible + 1).Render(strings.Join(lines, "\n"))
+}
+
+func (m Model) renderTableRow(row stockRow, selected bool) string {
+	values := formatStockRow(row)
+	colored := row.hasAsset && row.asset.Quantity > 0 && row.hasPrice
+	positive := true
+	if colored && row.hasPrice {
+		variation := row.price*float64(row.asset.Quantity) - row.asset.TotalCost
+		positive = variation >= 0
+	}
+
+	cells := make([]string, len(values))
+	for i, value := range values {
+		inner := lipgloss.NewStyle().Width(stockColumnWidths[i]).MaxWidth(stockColumnWidths[i]).Inline(true).Render(value)
+		style := lipgloss.NewStyle()
+		isVariation := i == len(values)-1
+		switch {
+		case selected && isVariation && colored && positive:
+			style = selectedPositiveStyle
+		case selected && isVariation && colored:
+			style = selectedNegativeStyle
+		case selected:
+			style = selectedStyle
+		case isVariation && colored && positive:
+			style = positiveStyle
+		case isVariation && colored:
+			style = negativeStyle
+		}
+		cells[i] = style.Padding(0, 1).Render(inner)
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top, cells...)
+}
+
 func (m Model) updateStocks(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	rowCount := len(m.rows())
 	switch msg.String() {
 	case "q", "ctrl+c":
 		return m, tea.Quit
 	case "esc":
 		return m.navigateTo(screenMainMenu)
-	case "up", "k":
-		if m.cursor > 0 {
-			m.cursor--
-		}
-	case "down", "j":
-		if m.cursor < rowCount-1 {
-			m.cursor++
-		}
 	case "r":
 		m.loading = true
 		m.err = nil
 		return m, fetchSymbols(m.url)
 	}
-	m.cursor = clamp(m.cursor, 0, rowCount-1)
-	return m, nil
-}
 
-func (m Model) renderRow(row stockRow, selected bool) string {
-	if !row.hasAsset || row.asset.Quantity == 0 {
-		price := "-"
-		if row.hasPrice {
-			price = fmt.Sprintf("%.2f", row.price)
-		}
-		prefix := fmt.Sprintf(prefixColumns, row.name, "-", "-", "-", price)
-		return m.styleLine(prefix, fmt.Sprintf("%*s", variationWidth, "-"), selected, true, false)
-	}
-
-	asset := row.asset
-	averageCost := asset.TotalCost / float64(asset.Quantity)
-	price := "-"
-	variationText := fmt.Sprintf("%*s", variationWidth, "-")
-	positive := true
-	colored := false
-	if row.hasPrice {
-		price = fmt.Sprintf("%.2f", row.price)
-		variation := row.price*float64(asset.Quantity) - asset.TotalCost
-		pct := 0.0
-		if averageCost != 0 {
-			pct = 100 * row.price / averageCost
-		}
-		variationText = fmt.Sprintf("%*s", variationWidth, fmt.Sprintf("R$ %.2f (%.2f%%)", variation, pct))
-		positive = variation >= 0
-		colored = true
-	}
-
-	class := translateClass(asset.Class)
-	prefix := fmt.Sprintf(prefixColumns, row.name, class, fmt.Sprintf("%d", asset.Quantity), fmt.Sprintf("%.2f", averageCost), price)
-	return m.styleLine(prefix, variationText, selected, positive, colored)
+	var cmd tea.Cmd
+	m.table, cmd = m.table.Update(msg)
+	return m, cmd
 }
 
 func (m Model) renderTotalRow() string {
@@ -203,23 +277,31 @@ func (m Model) renderTotalRow() string {
 		}
 	}
 
-	if !matched {
-		prefix := totalStyle.Render(fmt.Sprintf(prefixColumns, "Total", "-", "-", "-", "-"))
-		return prefix + totalStyle.Render(fmt.Sprintf("%*s", variationWidth, "-"))
+	values := []string{"Total", "-", "-", "-", "-", "-"}
+	variationStyle := totalStyle
+	if matched {
+		totalPrice := totalValue
+		variation := totalValue - totalCost
+		pct := 0.0
+		if totalCost != 0 {
+			pct = 100 * totalValue / totalCost
+		}
+		values[4] = fmt.Sprintf("%.2f", totalPrice)
+		values[5] = fmt.Sprintf("R$ %.2f (%.2f%%)", variation, pct)
+		variationStyle = totalStyle.Inherit(positiveStyle)
+		if variation < 0 {
+			variationStyle = totalStyle.Inherit(negativeStyle)
+		}
 	}
 
-	totalPrice := totalValue
-	variation := totalValue - totalCost
-	pct := 0.0
-	if totalCost != 0 {
-		pct = 100 * totalValue / totalCost
+	cells := make([]string, len(values))
+	for i, value := range values {
+		inner := lipgloss.NewStyle().Width(stockColumnWidths[i]).MaxWidth(stockColumnWidths[i]).Inline(true).Render(value)
+		style := totalStyle
+		if i == len(values)-1 {
+			style = variationStyle
+		}
+		cells[i] = style.Padding(0, 1).Render(inner)
 	}
-
-	prefix := totalStyle.Render(fmt.Sprintf(prefixColumns, "Total", "-", "-", "-", fmt.Sprintf("%.2f", totalPrice)))
-	variationText := fmt.Sprintf("%*s", variationWidth, fmt.Sprintf("R$ %.2f (%.2f%%)", variation, pct))
-	style := positiveStyle
-	if variation < 0 {
-		style = negativeStyle
-	}
-	return prefix + totalStyle.Inherit(style).Render(variationText)
+	return lipgloss.JoinHorizontal(lipgloss.Top, cells...)
 }
