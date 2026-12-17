@@ -2,8 +2,8 @@
 package main
 
 import (
-	"flag"
 	"log"
+	"os"
 
 	"github.com/arthurschuelter/plutus/internal/i18n"
 	"github.com/arthurschuelter/plutus/internal/tui"
@@ -11,13 +11,13 @@ import (
 )
 
 func main() {
-	apiURL := flag.String("api", "http://localhost:8080/symbols", "URL of the symbols endpoint")
-	assetsPath := flag.String("assets", "assets.json", "path to the portfolio assets file")
-	lang := flag.String("lang", "", "interface language (en, pt-BR); defaults to the system locale")
-	flag.Parse()
+	cfg, err := parseConfig(os.Args[1:])
+	if err != nil {
+		log.Fatal(err)
+	}
 
-	tr := i18n.New(i18n.Resolve(*lang))
-	m := tui.New(*apiURL, *assetsPath, tr)
+	tr := i18n.New(cfg.locale)
+	m := tui.New(cfg.apiURL, cfg.assetsPath, tr)
 	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {
 		log.Fatal(err)
