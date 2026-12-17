@@ -10,7 +10,7 @@ import (
 
 type Model struct {
 	url        string
-	assets     map[string]Asset
+	assets     []Asset
 	symbols    []cache.Symbol
 	err        error
 	loading    bool
@@ -21,9 +21,12 @@ type Model struct {
 }
 
 type Asset struct {
-	Symbol    string  `json:"symbol"`
-	Quantity  int     `json:"quantity"`
-	TotalCost float64 `json:"totalCost"`
+	Symbol      string  `json:"symbol"`
+	Label       string  `json:"label"`
+	Quantity    int     `json:"quantity"`
+	TotalCost   float64 `json:"totalCost"`
+	AverageCost float64 `json:"averageCost"`
+	Class       string  `json:"class"`
 }
 
 type Symbol struct {
@@ -86,11 +89,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) visibleRows() int {
+func (m Model) visibleRows(total int) int {
 	// Reserve space for the title, table header, separator, total row, and footer.
 	visible := m.height - 6
 	if visible < 1 {
-		return len(m.symbols)
+		return total
 	}
 	return visible
 }

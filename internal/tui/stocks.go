@@ -9,10 +9,58 @@ import (
 )
 
 const (
-	prefixColumns  = "%-8s %6s %12s %12s "
+	nameWidth      = 24
+	prefixColumns  = "%-24s %-5s %6s %12s %12s "
 	variationWidth = 26
-	tableWidth     = 68
+	tableWidth     = 90
 )
+
+type stockRow struct {
+	name     string
+	asset    Asset
+	hasAsset bool
+	price    float64
+	hasPrice bool
+}
+
+func (m Model) rows() []stockRow {
+	quotes := make(map[string]cache.Symbol, len(m.symbols))
+	for _, symbol := range m.symbols {
+		quotes[strings.ToUpper(symbol.Name)] = symbol
+	}
+
+	rows := make([]stockRow, 0, len(m.assets)+len(m.symbols))
+	seen := make(map[string]bool, len(m.assets))
+	for _, asset := range m.assets {
+		symbol := strings.ToUpper(strings.TrimSpace(asset.Symbol))
+		name := strings.ToUpper(asset.Symbol)
+		if name == "" {
+			name = asset.Label
+		}
+
+		row := stockRow{name: truncate(name, nameWidth), asset: asset, hasAsset: true}
+		if symbol != "" {
+			seen[symbol] = true
+			if quote, ok := quotes[symbol]; ok {
+				row.price = quote.Price
+				row.hasPrice = true
+			}
+		}
+		if !row.hasPrice && asset.AverageCost != 0 {
+			row.price = asset.AverageCost
+			row.hasPrice = true
+		}
+		rows = append(rows, row)
+	}
+
+	for _, symbol := range m.symbols {
+		if seen[strings.ToUpper(symbol.Name)] {
+			continue
+		}
+		rows = append(rows, stockRow{name: truncate(symbol.Name, nameWidth), price: symbol.Price, hasPrice: true})
+	}
+	return rows
+}
 
 func headerStocks() string {
 	var h strings.Builder
@@ -34,25 +82,26 @@ func (m Model) viewStocks() string {
 	var b strings.Builder
 	b.WriteString(headerStocks())
 
+	rows := m.rows()
 	if m.loading {
 		b.WriteString("Loading symbols...\n")
 	} else if m.err != nil {
 		b.WriteString(errorStyle.Render(m.err.Error()))
 		b.WriteString("\n")
-	} else if len(m.symbols) == 0 {
-		b.WriteString("No symbols returned by the API.\n")
+	} else if len(rows) == 0 {
+		b.WriteString("No assets to display.\n")
 	} else {
-		b.WriteString(headerStyle.Render(fmt.Sprintf("%s%*s", fmt.Sprintf(prefixColumns, "Symbol", "Qty", "Avg Price", "Price"), variationWidth, "Variation (R$ / %)")))
+		b.WriteString(headerStyle.Render(fmt.Sprintf("%s%*s", fmt.Sprintf(prefixColumns, "Asset", "Class", "Qty", "Avg Price", "Price"), variationWidth, "Variation (R$ / %)")))
 		b.WriteString("\n")
 
-		visible := m.visibleRows()
+		visible := m.visibleRows(len(rows))
 		start := 0
 		if m.cursor >= visible {
 			start = m.cursor - visible + 1
 		}
-		end := min(len(m.symbols), start+visible)
+		end := min(len(rows), start+visible)
 		for i := start; i < end; i++ {
-			b.WriteString(m.renderRow(m.symbols[i], i == m.cursor))
+			b.WriteString(m.renderRow(rows[i], i == m.cursor))
 			b.WriteString("\n")
 		}
 
@@ -67,6 +116,7 @@ func (m Model) viewStocks() string {
 }
 
 func (m Model) updateStocks(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	rowCount := len(m.rows())
 	switch msg.String() {
 	case "q", "ctrl+c":
 		return m, tea.Quit
@@ -77,7 +127,7 @@ func (m Model) updateStocks(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.cursor--
 		}
 	case "down", "j":
-		if m.cursor < len(m.symbols)-1 {
+		if m.cursor < rowCount-1 {
 			m.cursor++
 		}
 	case "r":
@@ -85,60 +135,75 @@ func (m Model) updateStocks(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.err = nil
 		return m, fetchSymbols(m.url)
 	}
-	m.cursor = clamp(m.cursor, 0, len(m.symbols)-1)
+	m.cursor = clamp(m.cursor, 0, rowCount-1)
 	return m, nil
 }
 
-func (m Model) renderRow(symbol cache.Symbol, selected bool) string {
-	asset, ok := m.assets[strings.ToUpper(symbol.Name)]
-	if !ok || asset.Quantity == 0 {
-		prefix := fmt.Sprintf(prefixColumns, symbol.Name, "-", "-", fmt.Sprintf("%.2f", symbol.Price))
+func (m Model) renderRow(row stockRow, selected bool) string {
+	if !row.hasAsset || row.asset.Quantity == 0 {
+		price := "-"
+		if row.hasPrice {
+			price = fmt.Sprintf("%.2f", row.price)
+		}
+		prefix := fmt.Sprintf(prefixColumns, row.name, "-", "-", "-", price)
 		return m.styleLine(prefix, fmt.Sprintf("%*s", variationWidth, "-"), selected, true, false)
 	}
 
+	asset := row.asset
 	averageCost := asset.TotalCost / float64(asset.Quantity)
-	variation := symbol.Price*float64(asset.Quantity) - asset.TotalCost
-	pct := 0.0
-	if averageCost != 0 {
-		pct = 100 * symbol.Price / averageCost
+	price := "-"
+	variationText := fmt.Sprintf("%*s", variationWidth, "-")
+	positive := true
+	colored := false
+	if row.hasPrice {
+		price = fmt.Sprintf("%.2f", row.price)
+		variation := row.price*float64(asset.Quantity) - asset.TotalCost
+		pct := 0.0
+		if averageCost != 0 {
+			pct = 100 * row.price / averageCost
+		}
+		variationText = fmt.Sprintf("%*s", variationWidth, fmt.Sprintf("R$ %.2f (%.2f%%)", variation, pct))
+		positive = variation >= 0
+		colored = true
 	}
-	prefix := fmt.Sprintf(prefixColumns, symbol.Name, fmt.Sprintf("%d", asset.Quantity), fmt.Sprintf("%.2f", averageCost), fmt.Sprintf("%.2f", symbol.Price))
-	variationText := fmt.Sprintf("%*s", variationWidth, fmt.Sprintf("R$ %.2f (%.2f%%)", variation, pct))
-	return m.styleLine(prefix, variationText, selected, variation >= 0, true)
+
+	class := translateClass(asset.Class)
+	prefix := fmt.Sprintf(prefixColumns, row.name, class, fmt.Sprintf("%d", asset.Quantity), fmt.Sprintf("%.2f", averageCost), price)
+	return m.styleLine(prefix, variationText, selected, positive, colored)
 }
 
 func (m Model) renderTotalRow() string {
 	var (
-		totalQuantity int
-		totalCost     float64
-		totalValue    float64
-		matched       bool
+		totalCost  float64
+		totalValue float64
+		matched    bool
 	)
-	for _, symbol := range m.symbols {
-		asset, ok := m.assets[strings.ToUpper(symbol.Name)]
-		if !ok || asset.Quantity == 0 {
+	for _, row := range m.rows() {
+		if !row.hasAsset || row.asset.Quantity == 0 {
 			continue
 		}
 		matched = true
-		totalQuantity += asset.Quantity
-		totalCost += asset.TotalCost
-		totalValue += symbol.Price * float64(asset.Quantity)
+		totalCost += row.asset.TotalCost
+		if row.hasPrice {
+			totalValue += row.price * float64(row.asset.Quantity)
+		} else {
+			totalValue += row.asset.TotalCost
+		}
 	}
 
 	if !matched {
-		prefix := totalStyle.Render(fmt.Sprintf(prefixColumns, "Total", "-", "-", "-"))
+		prefix := totalStyle.Render(fmt.Sprintf(prefixColumns, "Total", "-", "-", "-", "-"))
 		return prefix + totalStyle.Render(fmt.Sprintf("%*s", variationWidth, "-"))
 	}
 
-	averageCost := totalCost / float64(totalQuantity)
-	averagePrice := totalValue / float64(totalQuantity)
+	totalPrice := totalValue
 	variation := totalValue - totalCost
 	pct := 0.0
 	if totalCost != 0 {
 		pct = 100 * totalValue / totalCost
 	}
 
-	prefix := totalStyle.Render(fmt.Sprintf(prefixColumns, "Total", fmt.Sprintf("%d", totalQuantity), fmt.Sprintf("%.2f", averageCost), fmt.Sprintf("%.2f", averagePrice)))
+	prefix := totalStyle.Render(fmt.Sprintf(prefixColumns, "Total", "-", "-", "-", fmt.Sprintf("%.2f", totalPrice)))
 	variationText := fmt.Sprintf("%*s", variationWidth, fmt.Sprintf("R$ %.2f (%.2f%%)", variation, pct))
 	style := positiveStyle
 	if variation < 0 {

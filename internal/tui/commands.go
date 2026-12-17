@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -30,7 +29,7 @@ func fetchSymbols(url string) tea.Cmd {
 	}
 }
 
-func loadAssets(path string) (map[string]Asset, error) {
+func loadAssets(path string) ([]Asset, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
@@ -39,9 +38,5 @@ func loadAssets(path string) (map[string]Asset, error) {
 	if err := json.Unmarshal(data, &assets); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	bySymbol := make(map[string]Asset, len(assets))
-	for _, asset := range assets {
-		bySymbol[strings.ToUpper(asset.Symbol)] = asset
-	}
-	return bySymbol, nil
+	return assets, nil
 }
