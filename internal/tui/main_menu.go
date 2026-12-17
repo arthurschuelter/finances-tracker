@@ -6,20 +6,25 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+const (
+	mainMenuSubtitle = "Portfolio navigator"
+	mainMenuHelp     = "↑/↓ or j/k select • enter open • q quit"
+)
+
 func opens(target screen) func(Model) (Model, tea.Cmd) {
 	return func(m Model) (Model, tea.Cmd) { return m.navigateTo(target) }
 }
 
 var mainMenuOptions = []menuOption{
-	{"Stocks", opens(screenStocks)},
+	{stocksName, opens(screenStocks)},
 	{"Quit", func(m Model) (Model, tea.Cmd) { return m, tea.Quit }},
 }
 
 func headerMainMenu() string {
 	var h strings.Builder
-	h.WriteString(titleStyle.Render("Plutus"))
+	h.WriteString(titleStyle.Render(appName))
 	h.WriteString("\n")
-	h.WriteString(subtitleStyle.Render("Portfolio navigator"))
+	h.WriteString(subtitleStyle.Render(mainMenuSubtitle))
 	h.WriteString("\n\n")
 	return h.String()
 }
@@ -27,7 +32,7 @@ func headerMainMenu() string {
 func footerMainMenu() string {
 	var f strings.Builder
 	f.WriteString("\n")
-	f.WriteString(footerStyle.Render("↑/↓ or j/k select • enter open • q quit"))
+	f.WriteString(footerStyle.Render(mainMenuHelp))
 	f.WriteString("\n")
 	return f.String()
 }

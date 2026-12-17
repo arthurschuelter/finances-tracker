@@ -13,6 +13,9 @@ const (
 	prefixColumns  = "%-24s %-5s %6s %12s %12s "
 	variationWidth = 26
 	tableWidth     = 90
+	stocksSubtitle = "Listing all stocks"
+	stocksHelp     = "esc back • ↑/↓ or j/k move • r reload • q quit"
+	stocksName     = "Stocks"
 )
 
 type stockRow struct {
@@ -29,51 +32,60 @@ func (m Model) rows() []stockRow {
 		quotes[strings.ToUpper(symbol.Name)] = symbol
 	}
 
+	cdbAsset := Asset{Class: ClassFix, Label: translateClass(ClassFix), Quantity: 1, TotalCost: 0, AverageCost: 0}
+	// treasureAsset := Asset{Class: ClassTreasure, Label: translateClass(ClassTreasure), Quantity: 1, TotalCost: 0, AverageCost: 0}
+
 	rows := make([]stockRow, 0, len(m.assets)+len(m.symbols))
-	seen := make(map[string]bool, len(m.assets))
 	for _, asset := range m.assets {
-		symbol := strings.ToUpper(strings.TrimSpace(asset.Symbol))
-		name := strings.ToUpper(asset.Symbol)
-		if name == "" {
-			name = asset.Label
-		}
-
-		row := stockRow{name: truncate(name, nameWidth), asset: asset, hasAsset: true}
-		if symbol != "" {
-			seen[symbol] = true
-			if quote, ok := quotes[symbol]; ok {
-				row.price = quote.Price
-				row.hasPrice = true
-			}
-		}
-		if !row.hasPrice && asset.AverageCost != 0 {
-			row.price = asset.AverageCost
-			row.hasPrice = true
-		}
-		rows = append(rows, row)
-	}
-
-	for _, symbol := range m.symbols {
-		if seen[strings.ToUpper(symbol.Name)] {
+		if asset.Class == ClassFix {
+			cdbAsset.TotalCost += asset.TotalCost
+			cdbAsset.AverageCost += asset.AverageCost * float64(asset.Quantity)
 			continue
 		}
-		rows = append(rows, stockRow{name: truncate(symbol.Name, nameWidth), price: symbol.Price, hasPrice: true})
+
+		rows = append(rows, AssetToRow(asset, quotes))
 	}
+
+	rows = append(rows, AssetToRow(cdbAsset, quotes))
 	return rows
+}
+
+func AssetToRow(asset Asset, quotes map[string]cache.Symbol) stockRow {
+	stockRow := stockRow{
+		name:     truncate(asset.Label, nameWidth),
+		asset:    asset,
+		hasAsset: true,
+		price:    0,
+		hasPrice: false,
+	}
+
+	symbol := strings.ToUpper(strings.TrimSpace(asset.Symbol))
+	if symbol != "" {
+		if quote, ok := quotes[symbol]; ok {
+			stockRow.price = quote.Price
+			stockRow.hasPrice = true
+		}
+	}
+	if !stockRow.hasPrice && asset.AverageCost != 0 {
+		stockRow.price = asset.AverageCost
+		stockRow.hasPrice = true
+	}
+
+	return stockRow
 }
 
 func headerStocks() string {
 	var h strings.Builder
-	h.WriteString(titleStyle.Render("Plutus"))
+	h.WriteString(titleStyle.Render(appName))
 	h.WriteString("\n")
-	h.WriteString(subtitleStyle.Render("Listing all stocks"))
+	h.WriteString(subtitleStyle.Render(stocksSubtitle))
 	h.WriteString("\n\n")
 	return h.String()
 }
 
 func footerStocks() string {
 	var f strings.Builder
-	f.WriteString(footerStyle.Render("esc back • ↑/↓ or j/k move • g/G top/bottom • r reload • q quit"))
+	f.WriteString(footerStyle.Render(stocksHelp))
 	f.WriteString("\n")
 	return f.String()
 }

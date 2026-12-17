@@ -8,6 +8,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+const (
+	appName = "Plutus"
+)
+
 type Model struct {
 	url        string
 	assets     []Asset
@@ -21,12 +25,12 @@ type Model struct {
 }
 
 type Asset struct {
-	Symbol      string  `json:"symbol"`
-	Label       string  `json:"label"`
-	Quantity    int     `json:"quantity"`
-	TotalCost   float64 `json:"totalCost"`
-	AverageCost float64 `json:"averageCost"`
-	Class       string  `json:"class"`
+	Symbol      string     `json:"symbol"`
+	Label       string     `json:"label"`
+	Quantity    int        `json:"quantity"`
+	TotalCost   float64    `json:"totalCost"`
+	AverageCost float64    `json:"averageCost"`
+	Class       AssetClass `json:"class"`
 }
 
 type Symbol struct {
