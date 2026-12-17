@@ -1,11 +1,11 @@
 package tui
 
 import (
-	"flag"
 	"log"
 	"strings"
 
 	"github.com/arthurschuelter/plutus/cmd/api/cache"
+	"github.com/arthurschuelter/plutus/internal/i18n"
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/table"
@@ -13,21 +13,25 @@ import (
 )
 
 const (
-	appName = "Plutus"
+	appName       = "Plutus"
+	defaultAssets = "assets.json"
 )
 
 type Model struct {
-	url      string
-	assets   []Asset
-	symbols  []cache.Symbol
-	err      error
-	loading  bool
-	screen   screen
-	mainMenu list.Model
-	table    table.Model
-	help     help.Model
-	width    int
-	height   int
+	url        string
+	tr         *i18n.Translator
+	assets     []Asset
+	symbols    []cache.Symbol
+	err        error
+	loading    bool
+	screen     screen
+	mainMenu   list.Model
+	table      table.Model
+	help       help.Model
+	menuKeys   menuKeyMap
+	stocksKeys stocksKeyMap
+	width      int
+	height     int
 }
 
 type Asset struct {
@@ -69,25 +73,32 @@ func (o menuOption) FilterValue() string { return o.label }
 func (o menuOption) Title() string       { return o.label }
 func (o menuOption) Description() string { return "" }
 
-func New(url string) Model {
-	assetsPath := flag.String("assets", "assets.json", "path to the portfolio assets file")
-	flag.Parse()
+func New(url, assetsPath string, tr *i18n.Translator) Model {
+	if tr == nil {
+		tr = i18n.New(i18n.DetectLocale())
+	}
+	if strings.TrimSpace(assetsPath) == "" {
+		assetsPath = defaultAssets
+	}
 
-	assets, err := loadAssets(*assetsPath)
+	assets, err := loadAssets(assetsPath)
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	m := Model{
-		url:     url,
-		assets:  assets,
-		loading: true,
-		screen:  screenMainMenu,
-		help:    newHelp(),
-		width:   80,
-		height:  24,
+		url:        url,
+		tr:         tr,
+		assets:     assets,
+		loading:    true,
+		screen:     screenMainMenu,
+		help:       newHelp(),
+		menuKeys:   menuKeys(tr),
+		stocksKeys: stocksKeys(tr),
+		width:      80,
+		height:     24,
 	}
-	m.mainMenu = buildMainMenu(m.width, max(1, m.height-5))
+	m.mainMenu = buildMainMenu(tr, m.width, max(1, m.height-5))
 	m.table = buildStocksTable(m)
 	m.layout()
 	return m

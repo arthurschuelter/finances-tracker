@@ -5,21 +5,20 @@ import (
 	"io"
 	"strings"
 
+	"github.com/arthurschuelter/plutus/internal/i18n"
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
-)
-
-const (
-	mainMenuSubtitle = "Portfolio navigator"
 )
 
 func opens(target screen) func(Model) (Model, tea.Cmd) {
 	return func(m Model) (Model, tea.Cmd) { return m.navigateTo(target) }
 }
 
-var mainMenuOptions = []menuOption{
-	{stocksName, opens(screenStocks)},
-	{"Quit", func(m Model) (Model, tea.Cmd) { return m, tea.Quit }},
+func mainMenuOptions(tr *i18n.Translator) []menuOption {
+	return []menuOption{
+		{tr.T(i18n.StocksName), opens(screenStocks)},
+		{tr.T(i18n.MainMenuQuit), func(m Model) (Model, tea.Cmd) { return m, tea.Quit }},
+	}
 }
 
 type menuDelegate struct{}
@@ -40,9 +39,10 @@ func (menuDelegate) Height() int                             { return 1 }
 func (menuDelegate) Spacing() int                            { return 0 }
 func (menuDelegate) Update(_ tea.Msg, _ *list.Model) tea.Cmd { return nil }
 
-func buildMainMenu(width, height int) list.Model {
-	items := make([]list.Item, 0, len(mainMenuOptions))
-	for _, option := range mainMenuOptions {
+func buildMainMenu(tr *i18n.Translator, width, height int) list.Model {
+	options := mainMenuOptions(tr)
+	items := make([]list.Item, 0, len(options))
+	for _, option := range options {
 		items = append(items, option)
 	}
 
@@ -57,11 +57,11 @@ func buildMainMenu(width, height int) list.Model {
 	return menu
 }
 
-func headerMainMenu() string {
+func headerMainMenu(tr *i18n.Translator) string {
 	var h strings.Builder
 	h.WriteString(titleStyle.Render(appName))
 	h.WriteString("\n")
-	h.WriteString(subtitleStyle.Render(mainMenuSubtitle))
+	h.WriteString(subtitleStyle.Render(tr.T(i18n.MainMenuSubtitle)))
 	h.WriteString("\n\n")
 	return h.String()
 }
@@ -69,10 +69,10 @@ func headerMainMenu() string {
 func (m Model) viewMainMenu() string {
 	var b strings.Builder
 
-	b.WriteString(headerMainMenu())
+	b.WriteString(headerMainMenu(m.tr))
 	b.WriteString(m.mainMenu.View())
 	b.WriteString("\n")
-	b.WriteString(m.help.View(menuKeys))
+	b.WriteString(m.help.View(m.menuKeys))
 	b.WriteString("\n")
 
 	return b.String()

@@ -1,6 +1,9 @@
 package tui
 
-import "github.com/charmbracelet/bubbles/key"
+import (
+	"github.com/arthurschuelter/plutus/internal/i18n"
+	"github.com/charmbracelet/bubbles/key"
+)
 
 type menuKeyMap struct {
 	Up     key.Binding
@@ -20,23 +23,25 @@ func (k menuKeyMap) FullHelp() [][]key.Binding {
 	}
 }
 
-var menuKeys = menuKeyMap{
-	Up: key.NewBinding(
-		key.WithKeys("up", "k"),
-		key.WithHelp("↑/k", "up"),
-	),
-	Down: key.NewBinding(
-		key.WithKeys("down", "j"),
-		key.WithHelp("↓/j", "down"),
-	),
-	Select: key.NewBinding(
-		key.WithKeys("enter", " "),
-		key.WithHelp("enter", "open"),
-	),
-	Quit: key.NewBinding(
-		key.WithKeys("q", "ctrl+c"),
-		key.WithHelp("q", "quit"),
-	),
+func menuKeys(tr *i18n.Translator) menuKeyMap {
+	return menuKeyMap{
+		Up: key.NewBinding(
+			key.WithKeys("up", "k"),
+			key.WithHelp("↑/k", tr.T(i18n.KeysUp)),
+		),
+		Down: key.NewBinding(
+			key.WithKeys("down", "j"),
+			key.WithHelp("↓/j", tr.T(i18n.KeysDown)),
+		),
+		Select: key.NewBinding(
+			key.WithKeys("enter", " "),
+			key.WithHelp("enter", tr.T(i18n.KeysOpen)),
+		),
+		Quit: key.NewBinding(
+			key.WithKeys("q", "ctrl+c"),
+			key.WithHelp("q", tr.T(i18n.KeysQuit)),
+		),
+	}
 }
 
 type stocksKeyMap struct {
@@ -58,25 +63,27 @@ func (k stocksKeyMap) FullHelp() [][]key.Binding {
 	}
 }
 
-var stocksKeys = stocksKeyMap{
-	Up: key.NewBinding(
-		key.WithKeys("up", "k"),
-		key.WithHelp("↑/k", "up"),
-	),
-	Down: key.NewBinding(
-		key.WithKeys("down", "j"),
-		key.WithHelp("↓/j", "down"),
-	),
-	Back: key.NewBinding(
-		key.WithKeys("esc"),
-		key.WithHelp("esc", "back"),
-	),
-	Reload: key.NewBinding(
-		key.WithKeys("r"),
-		key.WithHelp("r", "reload"),
-	),
-	Quit: key.NewBinding(
-		key.WithKeys("q", "ctrl+c"),
-		key.WithHelp("q", "quit"),
-	),
+func stocksKeys(tr *i18n.Translator) stocksKeyMap {
+	return stocksKeyMap{
+		Up: key.NewBinding(
+			key.WithKeys("up", "k"),
+			key.WithHelp("↑/k", tr.T(i18n.KeysUp)),
+		),
+		Down: key.NewBinding(
+			key.WithKeys("down", "j"),
+			key.WithHelp("↓/j", tr.T(i18n.KeysDown)),
+		),
+		Back: key.NewBinding(
+			key.WithKeys("esc"),
+			key.WithHelp("esc", tr.T(i18n.KeysBack)),
+		),
+		Reload: key.NewBinding(
+			key.WithKeys("r"),
+			key.WithHelp("r", tr.T(i18n.KeysReload)),
+		),
+		Quit: key.NewBinding(
+			key.WithKeys("q", "ctrl+c"),
+			key.WithHelp("q", tr.T(i18n.KeysQuit)),
+		),
+	}
 }
