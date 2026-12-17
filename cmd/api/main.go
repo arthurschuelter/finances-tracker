@@ -115,6 +115,9 @@ func GetSymbols(apiToken string, assets []Asset) ([]cache.Symbol, error) {
 	symbols := make([]cache.Symbol, 0, len(assets))
 	client := &http.Client{Timeout: 10 * time.Second}
 	for _, asset := range assets {
+		if strings.TrimSpace(asset.Symbol) == "" {
+			continue
+		}
 		url := fmt.Sprintf("https://brapi.dev/api/quote/%s?token=%s", asset.Symbol, apiToken)
 		resp, err := client.Get(url)
 		if err != nil {
