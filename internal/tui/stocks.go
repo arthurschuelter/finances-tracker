@@ -46,10 +46,8 @@ func (s *stocksScreen) Update(msg tea.Msg) (screenModel, tea.Cmd) {
 		s.table.SetWidth(tableWidth)
 		s.table.SetHeight(max(2, msg.Height-7))
 		return s, nil
-	case symbolsMsg:
-		if msg.err == nil {
-			s.table.SetRows(stockTableRows(s.ctx))
-		}
+	case assetsMsg, symbolsMsg:
+		s.table.SetRows(stockTableRows(s.ctx))
 		return s, nil
 	case tea.KeyMsg:
 		switch {
@@ -58,9 +56,7 @@ func (s *stocksScreen) Update(msg tea.Msg) (screenModel, tea.Cmd) {
 		case key.Matches(msg, s.keys.Back):
 			return s, navigateTo(screenMainMenu)
 		case key.Matches(msg, s.keys.Reload):
-			s.ctx.loading = true
-			s.ctx.err = nil
-			return s, fetchSymbols(s.ctx.url)
+			return s, requestReload()
 		}
 	}
 

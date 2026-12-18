@@ -1,19 +1,24 @@
 package tui
 
-import "strings"
+import (
+	"strings"
 
-type AssetClass string
+	"github.com/arthurschuelter/plutus/internal/portfolio"
+)
+
+// AssetClass and the class constants are shared with the API.
+type AssetClass = portfolio.AssetClass
 
 const (
-	ClassStock    AssetClass = "stock"
-	ClassGlobal   AssetClass = "stock-bdr"
-	ClassETF      AssetClass = "etf"
-	ClassFII      AssetClass = "fii"
-	ClassFix      AssetClass = "fix"
-	ClassCDB      AssetClass = "cdb"
-	ClassLCA      AssetClass = "lca"
-	ClassLCI      AssetClass = "lci"
-	ClassTreasure AssetClass = "treasure"
+	ClassStock    = portfolio.ClassStock
+	ClassGlobal   = portfolio.ClassGlobal
+	ClassETF      = portfolio.ClassETF
+	ClassFII      = portfolio.ClassFII
+	ClassFix      = portfolio.ClassFix
+	ClassCDB      = portfolio.ClassCDB
+	ClassLCA      = portfolio.ClassLCA
+	ClassLCI      = portfolio.ClassLCI
+	ClassTreasure = portfolio.ClassTreasure
 )
 
 var classLabels = map[AssetClass]string{

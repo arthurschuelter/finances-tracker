@@ -17,7 +17,7 @@ func main() {
 	}
 
 	tr := i18n.New(cfg.locale)
-	m := tui.New(cfg.apiURL, cfg.assetsPath, tr)
+	m := tui.New(cfg.apiURL, tr)
 	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {
 		log.Fatal(err)

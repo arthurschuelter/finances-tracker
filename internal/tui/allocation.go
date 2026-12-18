@@ -88,9 +88,7 @@ func (s *allocationScreen) Update(msg tea.Msg) (screenModel, tea.Cmd) {
 	case key.Matches(keyMsg, s.keys.Back):
 		return s, navigateTo(screenMainMenu)
 	case key.Matches(keyMsg, s.keys.Reload):
-		s.ctx.loading = true
-		s.ctx.err = nil
-		return s, fetchSymbols(s.ctx.url)
+		return s, requestReload()
 	}
 	return s, nil
 }

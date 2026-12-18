@@ -4,39 +4,50 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-func fetchSymbols(url string) tea.Cmd {
+// endpoint joins the API base URL with an endpoint path.
+func endpoint(baseURL, path string) string {
+	return strings.TrimRight(baseURL, "/") + path
+}
+
+// getJSON performs a GET request against url and decodes the JSON response.
+func getJSON(url string, out any) error {
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %s", resp.Status)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("decode: %w", err)
+	}
+	return nil
+}
+
+func fetchAssets(baseURL string) tea.Cmd {
 	return func() tea.Msg {
-		client := &http.Client{Timeout: 10 * time.Second}
-		resp, err := client.Get(url)
-		if err != nil {
-			return symbolsMsg{err: fmt.Errorf("fetch symbols: %w", err)}
+		var data assetsResponse
+		if err := getJSON(endpoint(baseURL, "/assets"), &data); err != nil {
+			return assetsMsg{err: fmt.Errorf("fetch assets: %w", err)}
 		}
-		defer func() { _ = resp.Body.Close() }()
-		if resp.StatusCode != http.StatusOK {
-			return symbolsMsg{err: fmt.Errorf("fetch symbols: HTTP %s", resp.Status)}
-		}
-		var data symbolsResponse
-		if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-			return symbolsMsg{err: fmt.Errorf("decode symbols: %w", err)}
-		}
-		return symbolsMsg{symbols: data.Symbols}
+		return assetsMsg{assets: data.Assets}
 	}
 }
 
-func loadAssets(path string) ([]Asset, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+func fetchSymbols(baseURL string) tea.Cmd {
+	return func() tea.Msg {
+		var data symbolsResponse
+		if err := getJSON(endpoint(baseURL, "/symbols"), &data); err != nil {
+			return symbolsMsg{err: fmt.Errorf("fetch symbols: %w", err)}
+		}
+		return symbolsMsg{symbols: data.Symbols}
 	}
-	var assets []Asset
-	if err := json.Unmarshal(data, &assets); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	return assets, nil
 }

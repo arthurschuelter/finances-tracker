@@ -1,29 +1,25 @@
 package tui
 
 import (
-	"log"
-	"strings"
-
 	"github.com/arthurschuelter/plutus/cmd/api/cache"
 	"github.com/arthurschuelter/plutus/internal/i18n"
+	"github.com/arthurschuelter/plutus/internal/portfolio"
 	"github.com/charmbracelet/bubbles/help"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-const (
-	appName       = "Plutus"
-	defaultAssets = "assets.json"
-)
+const appName = "Plutus"
 
 // appContext holds the state shared by every screen. Screens read from it;
 // only the root Model writes to it.
 type appContext struct {
-	url     string
+	apiURL  string
 	tr      *i18n.Translator
 	assets  []Asset
 	symbols []cache.Symbol
 	loading bool
 	err     error
+	pending int
 	width   int
 	height  int
 }
@@ -47,25 +43,16 @@ type Model struct {
 	screens map[screenID]screenModel
 }
 
-type Asset struct {
-	Symbol      string     `json:"symbol"`
-	Label       string     `json:"label"`
-	Quantity    int        `json:"quantity"`
-	TotalCost   float64    `json:"totalCost"`
-	AverageCost float64    `json:"averageCost"`
-	Class       AssetClass `json:"class"`
+// Asset is a portfolio holding, shared with the API.
+type Asset = portfolio.Asset
+
+type assetsResponse struct {
+	Assets []Asset `json:"assets"`
 }
 
-func (a Asset) Name() string {
-	if strings.TrimSpace(a.Symbol) == "" {
-		return a.Label
-	}
-	return strings.ToUpper(strings.TrimSpace(a.Symbol))
-}
-
-type Symbol struct {
-	Name  string  `json:"Name"`
-	Price float64 `json:"Price"`
+type assetsMsg struct {
+	assets []Asset
+	err    error
 }
 
 type symbolsResponse struct {
@@ -77,24 +64,23 @@ type symbolsMsg struct {
 	err     error
 }
 
-func New(url, assetsPath string, tr *i18n.Translator) Model {
+// reloadMsg asks the root model to fetch the portfolio and quotes again.
+type reloadMsg struct{}
+
+func requestReload() tea.Cmd {
+	return func() tea.Msg { return reloadMsg{} }
+}
+
+func New(apiURL string, tr *i18n.Translator) Model {
 	if tr == nil {
 		tr = i18n.New(i18n.DetectLocale())
 	}
-	if strings.TrimSpace(assetsPath) == "" {
-		assetsPath = defaultAssets
-	}
-
-	assets, err := loadAssets(assetsPath)
-	if err != nil {
-		log.Fatal(err)
-	}
 
 	ctx := &appContext{
-		url:     url,
+		apiURL:  apiURL,
 		tr:      tr,
-		assets:  assets,
 		loading: true,
+		pending: 2,
 		width:   80,
 		height:  24,
 	}
@@ -123,8 +109,8 @@ func newHelp() help.Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	cmds := make([]tea.Cmd, 0, len(m.screens)+1)
-	cmds = append(cmds, fetchSymbols(m.ctx.url))
+	cmds := make([]tea.Cmd, 0, len(m.screens)+2)
+	cmds = append(cmds, fetchAssets(m.ctx.apiURL), fetchSymbols(m.ctx.apiURL))
 	for _, id := range screenOrder {
 		cmds = append(cmds, m.screens[id].Init())
 	}
@@ -138,18 +124,47 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ctx.height = msg.Height
 		m.help.Width = msg.Width
 		return m, m.broadcast(msg)
+	case assetsMsg:
+		m.finishFetch(msg.err)
+		if msg.err == nil {
+			m.ctx.assets = msg.assets
+		}
+		return m, m.broadcast(msg)
 	case symbolsMsg:
-		m.ctx.loading = false
-		m.ctx.err = msg.err
+		m.finishFetch(msg.err)
 		if msg.err == nil {
 			m.ctx.symbols = msg.symbols
 		}
 		return m, m.broadcast(msg)
+	case reloadMsg:
+		return m, m.reload()
 	case navigateMsg:
 		m.navigate(msg)
 		return m, nil
 	}
 	return m, m.updateCurrent(msg)
+}
+
+// finishFetch records the outcome of one of the in-flight requests and clears
+// the loading state once all of them have completed.
+func (m *Model) finishFetch(err error) {
+	if m.ctx.pending > 0 {
+		m.ctx.pending--
+	}
+	if err != nil {
+		m.ctx.err = err
+	}
+	if m.ctx.pending == 0 {
+		m.ctx.loading = false
+	}
+}
+
+// reload resets the loading state and fetches assets and quotes again.
+func (m *Model) reload() tea.Cmd {
+	m.ctx.loading = true
+	m.ctx.err = nil
+	m.ctx.pending = 2
+	return tea.Batch(fetchAssets(m.ctx.apiURL), fetchSymbols(m.ctx.apiURL))
 }
 
 // navigate switches to the target screen, handing the optional selection to
