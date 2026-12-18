@@ -7,8 +7,6 @@ import (
 	"github.com/arthurschuelter/plutus/cmd/api/cache"
 	"github.com/arthurschuelter/plutus/internal/i18n"
 	"github.com/charmbracelet/bubbles/help"
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -17,25 +15,36 @@ const (
 	defaultAssets = "assets.json"
 )
 
+// appContext holds the state shared by every screen. Screens read from it;
+// only the root Model writes to it.
+type appContext struct {
+	url     string
+	tr      *i18n.Translator
+	assets  []Asset
+	symbols []cache.Symbol
+	loading bool
+	err     error
+	width   int
+	height  int
+}
+
+// screenModel is a self-contained Bubble Tea sub-model for a single screen.
+// Each screen owns its state, its key bindings (help.KeyMap) and its
+// rendering; the root Model routes messages and composes the footer.
+type screenModel interface {
+	help.KeyMap
+	Init() tea.Cmd
+	Update(tea.Msg) (screenModel, tea.Cmd)
+	View() string
+}
+
+// Model is the root Bubble Tea model. It owns the shared state and delegates
+// input and rendering to the active screen sub-model.
 type Model struct {
-	url                   string
-	tr                    *i18n.Translator
-	assets                []Asset
-	symbols               []cache.Symbol
-	err                   error
-	loading               bool
-	screen                screen
-	mainMenu              list.Model
-	table                 table.Model
-	help                  help.Model
-	menuKeys              menuKeyMap
-	stocksKeys            stocksKeyMap
-	allocationKeys        allocationKeyMap
-	allocationDetailKeys  allocationDetailKeyMap
-	allocationCursor      int
-	allocationDetailGroup int
-	width                 int
-	height                int
+	ctx     *appContext
+	help    help.Model
+	screen  screenID
+	screens map[screenID]screenModel
 }
 
 type Asset struct {
@@ -68,15 +77,6 @@ type symbolsMsg struct {
 	err     error
 }
 
-type menuOption struct {
-	label    string
-	activate func(Model) (Model, tea.Cmd)
-}
-
-func (o menuOption) FilterValue() string { return o.label }
-func (o menuOption) Title() string       { return o.label }
-func (o menuOption) Description() string { return "" }
-
 func New(url, assetsPath string, tr *i18n.Translator) Model {
 	if tr == nil {
 		tr = i18n.New(i18n.DetectLocale())
@@ -90,23 +90,27 @@ func New(url, assetsPath string, tr *i18n.Translator) Model {
 		log.Fatal(err)
 	}
 
-	m := Model{
-		url:                  url,
-		tr:                   tr,
-		assets:               assets,
-		loading:              true,
-		screen:               screenMainMenu,
-		help:                 newHelp(),
-		menuKeys:             menuKeys(tr),
-		stocksKeys:           stocksKeys(tr),
-		allocationKeys:       allocationKeys(tr),
-		allocationDetailKeys: allocationDetailKeys(tr),
-		width:                80,
-		height:               24,
+	ctx := &appContext{
+		url:     url,
+		tr:      tr,
+		assets:  assets,
+		loading: true,
+		width:   80,
+		height:  24,
 	}
-	m.mainMenu = buildMainMenu(tr, m.width, max(1, m.height-5))
-	m.table = buildStocksTable(m)
-	m.layout()
+
+	m := Model{
+		ctx:    ctx,
+		help:   newHelp(),
+		screen: screenMainMenu,
+		screens: map[screenID]screenModel{
+			screenMainMenu:         newMainMenuScreen(ctx),
+			screenStocks:           newStocksScreen(ctx),
+			screenAllocation:       newAllocationScreen(ctx),
+			screenAllocationDetail: newAllocationDetailScreen(ctx),
+		},
+	}
+	m.help.Width = ctx.width
 	return m
 }
 
@@ -119,46 +123,65 @@ func newHelp() help.Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	return fetchSymbols(m.url)
+	cmds := make([]tea.Cmd, 0, len(m.screens)+1)
+	cmds = append(cmds, fetchSymbols(m.ctx.url))
+	for _, id := range screenOrder {
+		cmds = append(cmds, m.screens[id].Init())
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case symbolsMsg:
-		m.loading = false
-		m.err = msg.err
-		if msg.err == nil {
-			m.symbols = msg.symbols
-			m.table.SetRows(m.stockTableRows())
-		}
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		m.layout()
-	case tea.KeyMsg:
-		switch m.screen {
-		case screenMainMenu:
-			return m.updateMainMenu(msg)
-		case screenAllocation:
-			return m.updateAllocation(msg)
-		case screenAllocationDetail:
-			return m.updateAllocationDetail(msg)
-		default:
-			return m.updateStocks(msg)
+		m.ctx.width = msg.Width
+		m.ctx.height = msg.Height
+		m.help.Width = msg.Width
+		return m, m.broadcast(msg)
+	case symbolsMsg:
+		m.ctx.loading = false
+		m.ctx.err = msg.err
+		if msg.err == nil {
+			m.ctx.symbols = msg.symbols
 		}
+		return m, m.broadcast(msg)
+	case navigateMsg:
+		m.navigate(msg)
+		return m, nil
 	}
-	return m, nil
+	return m, m.updateCurrent(msg)
 }
 
-func (m *Model) layout() {
-	if m.width <= 0 {
-		m.width = 80
+// navigate switches to the target screen, handing the optional selection to
+// screens that accept one.
+func (m *Model) navigate(msg navigateMsg) {
+	if target, ok := m.screens[msg.to].(groupSetter); ok {
+		target.setGroup(msg.group)
 	}
-	if m.height <= 0 {
-		m.height = 24
+	m.screen = msg.to
+}
+
+// broadcast forwards a message to every screen, for changes in shared state.
+func (m Model) broadcast(msg tea.Msg) tea.Cmd {
+	cmds := make([]tea.Cmd, 0, len(m.screens))
+	for _, id := range screenOrder {
+		var cmd tea.Cmd
+		m.screens[id], cmd = m.screens[id].Update(msg)
+		if cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	}
-	m.help.Width = m.width
-	m.mainMenu.SetSize(m.width, max(1, m.height-5))
-	m.table.SetWidth(tableWidth)
-	m.table.SetHeight(max(2, m.height-7))
+	return tea.Batch(cmds...)
+}
+
+// updateCurrent forwards a message to the active screen only.
+func (m Model) updateCurrent(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	m.screens[m.screen], cmd = m.screens[m.screen].Update(msg)
+	return cmd
+}
+
+func (m Model) View() string {
+	current := m.screens[m.screen]
+	return current.View() + m.help.View(current) + "\n"
 }

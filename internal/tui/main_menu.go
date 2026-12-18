@@ -6,19 +6,86 @@ import (
 	"strings"
 
 	"github.com/arthurschuelter/plutus/internal/i18n"
+	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-func opens(target screen) func(Model) (Model, tea.Cmd) {
-	return func(m Model) (Model, tea.Cmd) { return m.navigateTo(target) }
+type menuOption struct {
+	label    string
+	activate func() tea.Cmd
+}
+
+func (o menuOption) FilterValue() string { return o.label }
+func (o menuOption) Title() string       { return o.label }
+func (o menuOption) Description() string { return "" }
+
+func opens(target screenID) func() tea.Cmd {
+	return func() tea.Cmd { return navigateTo(target) }
 }
 
 func mainMenuOptions(tr *i18n.Translator) []menuOption {
 	return []menuOption{
 		{tr.T(i18n.StocksName), opens(screenStocks)},
 		{tr.T(i18n.AllocationName), opens(screenAllocation)},
-		{tr.T(i18n.MainMenuQuit), func(m Model) (Model, tea.Cmd) { return m, tea.Quit }},
+		{tr.T(i18n.MainMenuQuit), func() tea.Cmd { return tea.Quit }},
+	}
+}
+
+type mainMenuScreen struct {
+	ctx  *appContext
+	list list.Model
+	keys bindings
+}
+
+func newMainMenuScreen(ctx *appContext) *mainMenuScreen {
+	return &mainMenuScreen{
+		ctx:  ctx,
+		list: buildMainMenu(ctx.tr, ctx.width, max(1, ctx.height-5)),
+		keys: newBindings(ctx.tr),
+	}
+}
+
+func (s *mainMenuScreen) Init() tea.Cmd { return nil }
+
+func (s *mainMenuScreen) Update(msg tea.Msg) (screenModel, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		s.list.SetSize(msg.Width, max(1, msg.Height-5))
+		return s, nil
+	case tea.KeyMsg:
+		switch {
+		case key.Matches(msg, s.keys.Quit):
+			return s, tea.Quit
+		case key.Matches(msg, s.keys.Select):
+			if item, ok := s.list.SelectedItem().(menuOption); ok {
+				return s, item.activate()
+			}
+			return s, nil
+		}
+	}
+
+	var cmd tea.Cmd
+	s.list, cmd = s.list.Update(msg)
+	return s, cmd
+}
+
+func (s *mainMenuScreen) View() string {
+	var b strings.Builder
+	b.WriteString(headerMainMenu(s.ctx.tr))
+	b.WriteString(s.list.View())
+	b.WriteString("\n")
+	return b.String()
+}
+
+func (s *mainMenuScreen) ShortHelp() []key.Binding {
+	return []key.Binding{s.keys.Up, s.keys.Down, s.keys.Select, s.keys.Quit}
+}
+
+func (s *mainMenuScreen) FullHelp() [][]key.Binding {
+	return [][]key.Binding{
+		{s.keys.Up, s.keys.Down},
+		{s.keys.Select, s.keys.Quit},
 	}
 }
 
@@ -65,31 +132,4 @@ func headerMainMenu(tr *i18n.Translator) string {
 	h.WriteString(subtitleStyle.Render(tr.T(i18n.MainMenuSubtitle)))
 	h.WriteString("\n\n")
 	return h.String()
-}
-
-func (m Model) viewMainMenu() string {
-	var b strings.Builder
-
-	b.WriteString(headerMainMenu(m.tr))
-	b.WriteString(m.mainMenu.View())
-	b.WriteString("\n")
-	b.WriteString(m.help.View(m.menuKeys))
-	b.WriteString("\n")
-
-	return b.String()
-}
-
-func (m Model) updateMainMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "q", "ctrl+c":
-		return m, tea.Quit
-	case "enter", " ":
-		if item, ok := m.mainMenu.SelectedItem().(menuOption); ok {
-			return item.activate(m)
-		}
-	}
-
-	var cmd tea.Cmd
-	m.mainMenu, cmd = m.mainMenu.Update(msg)
-	return m, cmd
 }

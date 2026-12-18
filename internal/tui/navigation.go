@@ -1,32 +1,38 @@
 package tui
 
-import (
-	_ "github.com/charmbracelet/bubbletea"
-	tea "github.com/charmbracelet/bubbletea"
-)
+import tea "github.com/charmbracelet/bubbletea"
 
-type screen int
+type screenID int
 
 const (
-	screenMainMenu screen = iota
+	screenMainMenu screenID = iota
 	screenStocks
 	screenAllocation
 	screenAllocationDetail
 )
 
-func (m Model) navigateTo(next screen) (Model, tea.Cmd) {
-	m.screen = next
-	if next == screenMainMenu {
-		return m, nil
-	}
-	if next == screenStocks {
-		return m, nil
-	}
-	if next == screenAllocation {
-		return m, nil
-	}
-	if next == screenAllocationDetail {
-		return m, nil
-	}
-	return m, nil
+var screenOrder = []screenID{
+	screenMainMenu,
+	screenStocks,
+	screenAllocation,
+	screenAllocationDetail,
+}
+
+type navigateMsg struct {
+	to    screenID
+	group int
+}
+
+// groupSetter is implemented by screens that need a selection carried over
+// from the previous screen.
+type groupSetter interface {
+	setGroup(group int)
+}
+
+func navigateTo(to screenID) tea.Cmd {
+	return func() tea.Msg { return navigateMsg{to: to} }
+}
+
+func navigateToGroup(to screenID, group int) tea.Cmd {
+	return func() tea.Msg { return navigateMsg{to: to, group: group} }
 }

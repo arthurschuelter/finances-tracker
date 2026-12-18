@@ -6,6 +6,7 @@ import (
 
 	"github.com/arthurschuelter/plutus/cmd/api/cache"
 	"github.com/arthurschuelter/plutus/internal/i18n"
+	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -21,6 +22,90 @@ const (
 	tableWidth     = nameWidth + classWidth + qtyWidth + avgPriceWidth + priceWidth + variationWidth + 2*6
 )
 
+var stockColumnWidths = []int{nameWidth, classWidth, qtyWidth, avgPriceWidth, priceWidth, variationWidth}
+
+type stocksScreen struct {
+	ctx   *appContext
+	table table.Model
+	keys  bindings
+}
+
+func newStocksScreen(ctx *appContext) *stocksScreen {
+	return &stocksScreen{
+		ctx:   ctx,
+		table: buildStocksTable(ctx),
+		keys:  newBindings(ctx.tr),
+	}
+}
+
+func (s *stocksScreen) Init() tea.Cmd { return nil }
+
+func (s *stocksScreen) Update(msg tea.Msg) (screenModel, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		s.table.SetWidth(tableWidth)
+		s.table.SetHeight(max(2, msg.Height-7))
+		return s, nil
+	case symbolsMsg:
+		if msg.err == nil {
+			s.table.SetRows(stockTableRows(s.ctx))
+		}
+		return s, nil
+	case tea.KeyMsg:
+		switch {
+		case key.Matches(msg, s.keys.Quit):
+			return s, tea.Quit
+		case key.Matches(msg, s.keys.Back):
+			return s, navigateTo(screenMainMenu)
+		case key.Matches(msg, s.keys.Reload):
+			s.ctx.loading = true
+			s.ctx.err = nil
+			return s, fetchSymbols(s.ctx.url)
+		}
+	}
+
+	var cmd tea.Cmd
+	s.table, cmd = s.table.Update(msg)
+	return s, cmd
+}
+
+func (s *stocksScreen) View() string {
+	var b strings.Builder
+	b.WriteString(headerStocks(s.ctx.tr))
+
+	rows := stockRows(s.ctx)
+	if s.ctx.loading {
+		b.WriteString(s.ctx.tr.T(i18n.StocksLoading))
+		b.WriteString("\n")
+	} else if s.ctx.err != nil {
+		b.WriteString(errorStyle.Render(s.ctx.err.Error()))
+		b.WriteString("\n")
+	} else if len(rows) == 0 {
+		b.WriteString(s.ctx.tr.T(i18n.StocksEmpty))
+		b.WriteString("\n")
+	} else {
+		b.WriteString(s.renderTable(rows))
+		b.WriteString("\n")
+		b.WriteString(separatorStyle.Render(strings.Repeat("─", tableWidth)))
+		b.WriteString("\n")
+		b.WriteString(s.renderTotalRow())
+		b.WriteString("\n")
+	}
+
+	return b.String()
+}
+
+func (s *stocksScreen) ShortHelp() []key.Binding {
+	return []key.Binding{s.keys.Up, s.keys.Down, s.keys.Back, s.keys.Reload, s.keys.Quit}
+}
+
+func (s *stocksScreen) FullHelp() [][]key.Binding {
+	return [][]key.Binding{
+		{s.keys.Up, s.keys.Down},
+		{s.keys.Back, s.keys.Reload, s.keys.Quit},
+	}
+}
+
 func stockColumns(tr *i18n.Translator) []table.Column {
 	return []table.Column{
 		{Title: tr.T(i18n.StocksColumnAsset), Width: nameWidth},
@@ -32,8 +117,6 @@ func stockColumns(tr *i18n.Translator) []table.Column {
 	}
 }
 
-var stockColumnWidths = []int{nameWidth, classWidth, qtyWidth, avgPriceWidth, priceWidth, variationWidth}
-
 type stockRow struct {
 	name     string
 	asset    Asset
@@ -42,17 +125,16 @@ type stockRow struct {
 	hasPrice bool
 }
 
-func (m Model) rows() []stockRow {
-	quotes := make(map[string]cache.Symbol, len(m.symbols))
-	for _, symbol := range m.symbols {
+func stockRows(ctx *appContext) []stockRow {
+	quotes := make(map[string]cache.Symbol, len(ctx.symbols))
+	for _, symbol := range ctx.symbols {
 		quotes[strings.ToUpper(symbol.Name)] = symbol
 	}
 
-	cdbAsset := Asset{Class: ClassFix, Label: m.tr.T(i18n.StocksFixedIncome), Quantity: 1, TotalCost: 0, AverageCost: 0}
-	// treasureAsset := Asset{Class: ClassTreasure, Label: translateClass(ClassTreasure), Quantity: 1, TotalCost: 0, AverageCost: 0}
+	cdbAsset := Asset{Class: ClassFix, Label: ctx.tr.T(i18n.StocksFixedIncome), Quantity: 1, TotalCost: 0, AverageCost: 0}
 
-	rows := make([]stockRow, 0, len(m.assets)+len(m.symbols))
-	for _, asset := range m.assets {
+	rows := make([]stockRow, 0, len(ctx.assets)+len(ctx.symbols))
+	for _, asset := range ctx.assets {
 		if asset.Class == ClassFix {
 			cdbAsset.TotalCost += asset.TotalCost
 			cdbAsset.AverageCost += asset.AverageCost * float64(asset.Quantity)
@@ -90,27 +172,27 @@ func AssetToRow(asset Asset, quotes map[string]cache.Symbol) stockRow {
 	return stockRow
 }
 
-func buildStocksTable(m Model) table.Model {
+func buildStocksTable(ctx *appContext) table.Model {
 	styles := table.DefaultStyles()
 	styles.Header = headerStyle.Padding(0, 1)
 	styles.Cell = lipgloss.NewStyle().Padding(0, 1)
 	styles.Selected = lipgloss.NewStyle().Background(lipgloss.Color("237")).Bold(true)
 
 	return table.New(
-		table.WithColumns(stockColumns(m.tr)),
-		table.WithRows(m.stockTableRows()),
+		table.WithColumns(stockColumns(ctx.tr)),
+		table.WithRows(stockTableRows(ctx)),
 		table.WithFocused(true),
 		table.WithWidth(tableWidth),
-		table.WithHeight(10),
+		table.WithHeight(max(2, ctx.height-7)),
 		table.WithStyles(styles),
 	)
 }
 
-func (m Model) stockTableRows() []table.Row {
-	rows := m.rows()
+func stockTableRows(ctx *appContext) []table.Row {
+	rows := stockRows(ctx)
 	result := make([]table.Row, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, formatStockRow(row, m.tr))
+		result = append(result, formatStockRow(row, ctx.tr))
 	}
 	return result
 }
@@ -158,44 +240,16 @@ func headerStocks(tr *i18n.Translator) string {
 	return h.String()
 }
 
-func (m Model) viewStocks() string {
-	var b strings.Builder
-	b.WriteString(headerStocks(m.tr))
-
-	rows := m.rows()
-	if m.loading {
-		b.WriteString(m.tr.T(i18n.StocksLoading))
-		b.WriteString("\n")
-	} else if m.err != nil {
-		b.WriteString(errorStyle.Render(m.err.Error()))
-		b.WriteString("\n")
-	} else if len(rows) == 0 {
-		b.WriteString(m.tr.T(i18n.StocksEmpty))
-		b.WriteString("\n")
-	} else {
-		b.WriteString(m.renderTable(rows))
-		b.WriteString("\n")
-		b.WriteString(separatorStyle.Render(strings.Repeat("─", tableWidth)))
-		b.WriteString("\n")
-		b.WriteString(m.renderTotalRow())
-		b.WriteString("\n")
-	}
-
-	b.WriteString(m.help.View(m.stocksKeys))
-	b.WriteString("\n")
-	return b.String()
-}
-
-func (m Model) renderTable(rows []stockRow) string {
-	columns := stockColumns(m.tr)
+func (s *stocksScreen) renderTable(rows []stockRow) string {
+	columns := stockColumns(s.ctx.tr)
 	header := make([]string, len(columns))
 	for i, col := range columns {
 		inner := lipgloss.NewStyle().Width(col.Width).MaxWidth(col.Width).Inline(true).Render(col.Title)
 		header[i] = headerStyle.Padding(0, 1).Render(inner)
 	}
 
-	cursor := m.table.Cursor()
-	visible := m.table.Height()
+	cursor := s.table.Cursor()
+	visible := s.table.Height()
 	if visible < 1 {
 		visible = len(rows)
 	}
@@ -208,13 +262,13 @@ func (m Model) renderTable(rows []stockRow) string {
 	lines := make([]string, 0, 1+end-start)
 	lines = append(lines, lipgloss.JoinHorizontal(lipgloss.Top, header...))
 	for i := start; i < end; i++ {
-		lines = append(lines, m.renderTableRow(rows[i], i == cursor))
+		lines = append(lines, s.renderTableRow(rows[i], i == cursor))
 	}
 	return lipgloss.NewStyle().Height(visible + 1).Render(strings.Join(lines, "\n"))
 }
 
-func (m Model) renderTableRow(row stockRow, selected bool) string {
-	values := formatStockRow(row, m.tr)
+func (s *stocksScreen) renderTableRow(row stockRow, selected bool) string {
+	values := formatStockRow(row, s.ctx.tr)
 	colored := row.hasAsset && row.asset.Quantity > 0 && row.hasPrice
 	positive := true
 	if colored && row.hasPrice {
@@ -244,31 +298,14 @@ func (m Model) renderTableRow(row stockRow, selected bool) string {
 	return lipgloss.JoinHorizontal(lipgloss.Top, cells...)
 }
 
-func (m Model) updateStocks(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "q", "ctrl+c":
-		return m, tea.Quit
-	case "esc":
-		return m.navigateTo(screenMainMenu)
-	case "r":
-		m.loading = true
-		m.err = nil
-		return m, fetchSymbols(m.url)
-	}
-
-	var cmd tea.Cmd
-	m.table, cmd = m.table.Update(msg)
-	return m, cmd
-}
-
-func (m Model) renderTotalRow() string {
-	tr := m.tr
+func (s *stocksScreen) renderTotalRow() string {
+	tr := s.ctx.tr
 	var (
 		totalCost  float64
 		totalValue float64
 		matched    bool
 	)
-	for _, row := range m.rows() {
+	for _, row := range stockRows(s.ctx) {
 		if !row.hasAsset || row.asset.Quantity == 0 {
 			continue
 		}

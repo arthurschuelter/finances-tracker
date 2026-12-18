@@ -44,53 +44,90 @@ type allocationRow struct {
 	share float64
 }
 
-type allocationKeyMap struct {
-	Up     key.Binding
-	Down   key.Binding
-	Select key.Binding
-	Back   key.Binding
-	Reload key.Binding
-	Quit   key.Binding
+type allocationScreen struct {
+	ctx    *appContext
+	keys   bindings
+	cursor int
 }
 
-func (k allocationKeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Up, k.Down, k.Select, k.Back, k.Reload, k.Quit}
-}
-
-func (k allocationKeyMap) FullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{k.Up, k.Down},
-		{k.Select, k.Back},
-		{k.Reload, k.Quit},
+func newAllocationScreen(ctx *appContext) *allocationScreen {
+	return &allocationScreen{
+		ctx:  ctx,
+		keys: newBindings(ctx.tr),
 	}
 }
 
-func allocationKeys(tr *i18n.Translator) allocationKeyMap {
-	return allocationKeyMap{
-		Up: key.NewBinding(
-			key.WithKeys("up", "k"),
-			key.WithHelp("↑/k", tr.T(i18n.KeysUp)),
-		),
-		Down: key.NewBinding(
-			key.WithKeys("down", "j"),
-			key.WithHelp("↓/j", tr.T(i18n.KeysDown)),
-		),
-		Select: key.NewBinding(
-			key.WithKeys("enter", " "),
-			key.WithHelp("enter", tr.T(i18n.KeysOpen)),
-		),
-		Back: key.NewBinding(
-			key.WithKeys("esc"),
-			key.WithHelp("esc", tr.T(i18n.KeysBack)),
-		),
-		Reload: key.NewBinding(
-			key.WithKeys("r"),
-			key.WithHelp("r", tr.T(i18n.KeysReload)),
-		),
-		Quit: key.NewBinding(
-			key.WithKeys("q", "ctrl+c"),
-			key.WithHelp("q", tr.T(i18n.KeysQuit)),
-		),
+func (s *allocationScreen) Init() tea.Cmd { return nil }
+
+func (s *allocationScreen) Update(msg tea.Msg) (screenModel, tea.Cmd) {
+	keyMsg, ok := msg.(tea.KeyMsg)
+	if !ok {
+		return s, nil
+	}
+
+	rows := allocationRows(s.ctx.assets, s.ctx.symbols, s.ctx.tr)
+	if len(rows) > 0 {
+		s.cursor = clamp(s.cursor, 0, len(rows)-1)
+	}
+
+	switch {
+	case key.Matches(keyMsg, s.keys.Quit):
+		return s, tea.Quit
+	case key.Matches(keyMsg, s.keys.Up):
+		if s.cursor > 0 {
+			s.cursor--
+		}
+	case key.Matches(keyMsg, s.keys.Down):
+		if s.cursor < len(rows)-1 {
+			s.cursor++
+		}
+	case key.Matches(keyMsg, s.keys.Select):
+		if len(rows) > 0 {
+			return s, navigateToGroup(screenAllocationDetail, rows[s.cursor].group)
+		}
+	case key.Matches(keyMsg, s.keys.Back):
+		return s, navigateTo(screenMainMenu)
+	case key.Matches(keyMsg, s.keys.Reload):
+		s.ctx.loading = true
+		s.ctx.err = nil
+		return s, fetchSymbols(s.ctx.url)
+	}
+	return s, nil
+}
+
+func (s *allocationScreen) View() string {
+	var b strings.Builder
+	b.WriteString(headerAllocation(s.ctx.tr))
+
+	rows := allocationRows(s.ctx.assets, s.ctx.symbols, s.ctx.tr)
+	if s.ctx.loading {
+		b.WriteString(s.ctx.tr.T(i18n.StocksLoading))
+		b.WriteString("\n")
+	} else if s.ctx.err != nil {
+		b.WriteString(errorStyle.Render(s.ctx.err.Error()))
+		b.WriteString("\n")
+	} else if len(s.ctx.assets) == 0 {
+		b.WriteString(s.ctx.tr.T(i18n.AllocationEmpty))
+		b.WriteString("\n")
+	} else {
+		b.WriteString(s.renderChart(rows))
+		b.WriteString("\n")
+		b.WriteString(s.renderTotal(rows))
+		b.WriteString("\n")
+	}
+
+	return b.String()
+}
+
+func (s *allocationScreen) ShortHelp() []key.Binding {
+	return []key.Binding{s.keys.Up, s.keys.Down, s.keys.Select, s.keys.Back, s.keys.Reload, s.keys.Quit}
+}
+
+func (s *allocationScreen) FullHelp() [][]key.Binding {
+	return [][]key.Binding{
+		{s.keys.Up, s.keys.Down},
+		{s.keys.Select, s.keys.Back},
+		{s.keys.Reload, s.keys.Quit},
 	}
 }
 
@@ -171,35 +208,9 @@ func headerAllocation(tr *i18n.Translator) string {
 	return h.String()
 }
 
-func (m Model) viewAllocation() string {
-	var b strings.Builder
-	b.WriteString(headerAllocation(m.tr))
-
-	rows := allocationRows(m.assets, m.symbols, m.tr)
-	if m.loading {
-		b.WriteString(m.tr.T(i18n.StocksLoading))
-		b.WriteString("\n")
-	} else if m.err != nil {
-		b.WriteString(errorStyle.Render(m.err.Error()))
-		b.WriteString("\n")
-	} else if len(m.assets) == 0 {
-		b.WriteString(m.tr.T(i18n.AllocationEmpty))
-		b.WriteString("\n")
-	} else {
-		b.WriteString(m.renderAllocationChart(rows))
-		b.WriteString("\n")
-		b.WriteString(m.renderAllocationTotal(rows))
-		b.WriteString("\n")
-	}
-
-	b.WriteString(m.help.View(m.allocationKeys))
-	b.WriteString("\n")
-	return b.String()
-}
-
-func (m Model) allocationBarWidth() int {
-	width := m.width - allocationLabelWidth - allocationShareWidth - allocationValueWidth - 3*len(allocationGap)
-	if m.width <= 0 {
+func (s *allocationScreen) barWidth() int {
+	width := s.ctx.width - allocationLabelWidth - allocationShareWidth - allocationValueWidth - 3*len(allocationGap)
+	if s.ctx.width <= 0 {
 		width = 80 - allocationLabelWidth - allocationShareWidth - allocationValueWidth - 3*len(allocationGap)
 	}
 	return clamp(width, allocationMinBar, allocationMaxBar)
@@ -237,13 +248,13 @@ func allocationTargetProgress(width int) progress.Model {
 	return bar
 }
 
-func (m Model) renderAllocationChart(rows []allocationRow) string {
-	barWidth := m.allocationBarWidth()
+func (s *allocationScreen) renderChart(rows []allocationRow) string {
+	barWidth := s.barWidth()
 	bar := allocationProgress(barWidth)
 	targetBar := allocationTargetProgress(barWidth)
 	cursor := 0
 	if len(rows) > 0 {
-		cursor = clamp(m.allocationCursor, 0, len(rows)-1)
+		cursor = clamp(s.cursor, 0, len(rows)-1)
 	}
 	lines := make([]string, 0, len(rows)*2)
 	for i, row := range rows {
@@ -256,10 +267,10 @@ func (m Model) renderAllocationChart(rows []allocationRow) string {
 		}
 		label := labelStyle.Render(labelText)
 		share := lipgloss.NewStyle().Width(allocationShareWidth).Align(lipgloss.Right).Render(
-			fmt.Sprintf("%s%%", m.tr.FormatNumber(row.share)),
+			fmt.Sprintf("%s%%", s.ctx.tr.FormatNumber(row.share)),
 		)
 		value := lipgloss.NewStyle().Width(allocationValueWidth).Align(lipgloss.Right).Render(
-			"R$ " + m.tr.FormatNumber(row.value),
+			"R$ " + s.ctx.tr.FormatNumber(row.value),
 		)
 		lines = append(lines, lipgloss.JoinHorizontal(
 			lipgloss.Top,
@@ -270,10 +281,10 @@ func (m Model) renderAllocationChart(rows []allocationRow) string {
 		))
 
 		targetLabel := footerStyle.Width(allocationLabelWidth).MaxWidth(allocationLabelWidth).Inline(true).Render(
-			"  " + m.tr.T(i18n.AllocationTarget),
+			"  " + s.ctx.tr.T(i18n.AllocationTarget),
 		)
 		targetShare := footerStyle.Width(allocationShareWidth).Align(lipgloss.Right).Render(
-			fmt.Sprintf("%s%%", m.tr.FormatNumber(allocationTargetPct)),
+			fmt.Sprintf("%s%%", s.ctx.tr.FormatNumber(allocationTargetPct)),
 		)
 		lines = append(lines, lipgloss.JoinHorizontal(
 			lipgloss.Top,
@@ -288,20 +299,20 @@ func (m Model) renderAllocationChart(rows []allocationRow) string {
 	return strings.Join(lines, "\n")
 }
 
-func (m Model) renderAllocationTotal(rows []allocationRow) string {
+func (s *allocationScreen) renderTotal(rows []allocationRow) string {
 	var total float64
 	for _, row := range rows {
 		total += row.value
 	}
 
-	barWidth := m.allocationBarWidth()
-	label := totalStyle.Width(allocationLabelWidth).MaxWidth(allocationLabelWidth).Inline(true).Render(m.tr.T(i18n.AllocationTotal))
+	barWidth := s.barWidth()
+	label := totalStyle.Width(allocationLabelWidth).MaxWidth(allocationLabelWidth).Inline(true).Render(s.ctx.tr.T(i18n.AllocationTotal))
 	bar := allocationProgress(barWidth).ViewAs(1)
 	share := totalStyle.Width(allocationShareWidth).Align(lipgloss.Right).Render(
-		fmt.Sprintf("%s%%", m.tr.FormatNumber(100)),
+		fmt.Sprintf("%s%%", s.ctx.tr.FormatNumber(100)),
 	)
 	value := totalStyle.Width(allocationValueWidth).Align(lipgloss.Right).Render(
-		"R$ " + m.tr.FormatNumber(total),
+		"R$ " + s.ctx.tr.FormatNumber(total),
 	)
 
 	var b strings.Builder
@@ -316,36 +327,4 @@ func (m Model) renderAllocationTotal(rows []allocationRow) string {
 		value,
 	))
 	return b.String()
-}
-
-func (m Model) updateAllocation(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	rows := allocationRows(m.assets, m.symbols, m.tr)
-	if len(rows) > 0 {
-		m.allocationCursor = clamp(m.allocationCursor, 0, len(rows)-1)
-	}
-
-	switch msg.String() {
-	case "q", "ctrl+c":
-		return m, tea.Quit
-	case "up", "k":
-		if m.allocationCursor > 0 {
-			m.allocationCursor--
-		}
-	case "down", "j":
-		if m.allocationCursor < len(rows)-1 {
-			m.allocationCursor++
-		}
-	case "enter", " ":
-		if len(rows) > 0 {
-			m.allocationDetailGroup = rows[m.allocationCursor].group
-			return m.navigateTo(screenAllocationDetail)
-		}
-	case "esc":
-		return m.navigateTo(screenMainMenu)
-	case "r":
-		m.loading = true
-		m.err = nil
-		return m, fetchSymbols(m.url)
-	}
-	return m, nil
 }
