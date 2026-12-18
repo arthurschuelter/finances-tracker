@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"log"
 	"net/http"
@@ -10,15 +11,9 @@ import (
 	"time"
 
 	"github.com/arthurschuelter/plutus/cmd/api/cache"
+	"github.com/arthurschuelter/plutus/internal/portfolio"
 	"github.com/joho/godotenv"
 )
-
-type Asset struct {
-	Symbol      string  `json:"symbol"`
-	Quantity    int     `json:"quantity"`
-	TotalCost   float64 `json:"totalCost"`
-	AverageCost float64 `json:"averageCost"`
-}
 
 type Quote struct {
 	Symbol             string
@@ -36,6 +31,10 @@ type SymbolsResponse struct {
 	Symbols []cache.Symbol `json:"symbols"`
 }
 
+type AssetsResponse struct {
+	Assets []portfolio.Asset `json:"assets"`
+}
+
 var API_URL = "https://api.hgbrasil.com/finance/stock_price?key=%s&symbol=%s"
 
 func main() {
@@ -43,12 +42,15 @@ func main() {
 		log.Println("no .env file found, using system environment")
 	}
 
+	assetsPath := flag.String("assets", "assets.json", "path to the portfolio assets file")
+	flag.Parse()
+
 	apiToken := os.Getenv("API_TOKEN")
 	if apiToken == "" {
 		log.Fatal("API_TOKEN is not set")
 	}
 
-	personalAssets, err := LoadAssets("assets.json")
+	personalAssets, err := LoadAssets(*assetsPath)
 	if err != nil {
 		log.Fatal("Error loading assets: ", err)
 	}
@@ -75,8 +77,7 @@ func main() {
 		PrintSymbol(Quote{Symbol: strings.ToUpper(curAsset.Symbol), RegularMarketPrice: price}, curAsset)
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /symbols", HandleSymbols(symbols))
+	mux := newMux(symbols, personalAssets)
 
 	s := http.Server{
 		Addr:         ":8080",
@@ -95,6 +96,14 @@ func main() {
 	}
 }
 
+// API Routes
+func newMux(symbols []cache.Symbol, assets []portfolio.Asset) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /symbols", HandleSymbols(symbols))
+	mux.HandleFunc("GET /assets", HandleAssets(assets))
+	return mux
+}
+
 // HandleSymbols serves the current symbol prices as JSON.
 func HandleSymbols(symbols []cache.Symbol) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +114,17 @@ func HandleSymbols(symbols []cache.Symbol) http.HandlerFunc {
 	}
 }
 
-func GetSymbols(apiToken string, assets []Asset) ([]cache.Symbol, error) {
+// HandleAssets serves the portfolio assets as JSON.
+func HandleAssets(assets []portfolio.Asset) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(AssetsResponse{Assets: assets}); err != nil {
+			log.Printf("write assets response: %v", err)
+		}
+	}
+}
+
+func GetSymbols(apiToken string, assets []portfolio.Asset) ([]cache.Symbol, error) {
 	if symbols, fresh, err := cache.ReadFreshCache("cache.json", time.Now()); err != nil {
 		log.Printf("Ignoring invalid cache: %v", err)
 	} else if fresh {
@@ -141,7 +160,7 @@ func GetSymbols(apiToken string, assets []Asset) ([]cache.Symbol, error) {
 	return symbols, nil
 }
 
-func PrintSymbol(quote Quote, asset Asset) {
+func PrintSymbol(quote Quote, asset portfolio.Asset) {
 	// fmt.Printf("Name: %s (%s)\n", quote.LongName, quote.Symbol)
 	fmt.Printf("Symbol: %s\n", quote.Symbol)
 	// fmt.Printf("Currency: %s\n", quote.Currency)
@@ -155,12 +174,12 @@ func PrintSymbol(quote Quote, asset Asset) {
 }
 
 // LoadAssets loads the user's portfolio from a JSON file.
-func LoadAssets(path string) ([]Asset, error) {
+func LoadAssets(path string) ([]portfolio.Asset, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	var assets []Asset
+	var assets []portfolio.Asset
 	if err := json.Unmarshal(data, &assets); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
