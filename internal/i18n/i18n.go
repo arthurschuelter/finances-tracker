@@ -19,72 +19,114 @@ const (
 type Key string
 
 const (
-	MainMenuSubtitle      Key = "main_menu.subtitle"
-	StocksName            Key = "stocks.name"
-	MainMenuQuit          Key = "main_menu.quit"
-	StocksSubtitle        Key = "stocks.subtitle"
-	StocksColumnAsset     Key = "stocks.column.asset"
-	StocksColumnClass     Key = "stocks.column.class"
-	StocksColumnQty       Key = "stocks.column.qty"
-	StocksColumnAvgPrice  Key = "stocks.column.avg_price"
-	StocksColumnPrice     Key = "stocks.column.price"
-	StocksColumnVariation Key = "stocks.column.variation"
-	StocksLoading         Key = "stocks.loading"
-	StocksEmpty           Key = "stocks.empty"
-	StocksTotal           Key = "stocks.total"
-	StocksFixedIncome     Key = "stocks.fixed_income"
-	KeysUp                Key = "keys.up"
-	KeysDown              Key = "keys.down"
-	KeysOpen              Key = "keys.open"
-	KeysQuit              Key = "keys.quit"
-	KeysBack              Key = "keys.back"
-	KeysReload            Key = "keys.reload"
+	MainMenuSubtitle             Key = "main_menu.subtitle"
+	StocksName                   Key = "stocks.name"
+	MainMenuQuit                 Key = "main_menu.quit"
+	StocksSubtitle               Key = "stocks.subtitle"
+	StocksColumnAsset            Key = "stocks.column.asset"
+	StocksColumnClass            Key = "stocks.column.class"
+	StocksColumnQty              Key = "stocks.column.qty"
+	StocksColumnAvgPrice         Key = "stocks.column.avg_price"
+	StocksColumnPrice            Key = "stocks.column.price"
+	StocksColumnVariation        Key = "stocks.column.variation"
+	StocksLoading                Key = "stocks.loading"
+	StocksEmpty                  Key = "stocks.empty"
+	StocksTotal                  Key = "stocks.total"
+	StocksFixedIncome            Key = "stocks.fixed_income"
+	AllocationName               Key = "allocation.name"
+	AllocationSubtitle           Key = "allocation.subtitle"
+	AllocationTotal              Key = "allocation.total"
+	AllocationTarget             Key = "allocation.target"
+	AllocationDetailSubtitle     Key = "allocation.detail.subtitle"
+	AllocationColumnValue        Key = "allocation.column.value"
+	AllocationColumnShare        Key = "allocation.column.share"
+	AllocationEmpty              Key = "allocation.empty"
+	AllocationGroupStocks        Key = "allocation.group.stocks"
+	AllocationGroupFIIs          Key = "allocation.group.fiis"
+	AllocationGroupFixedIncome   Key = "allocation.group.fixed_income"
+	AllocationGroupInternational Key = "allocation.group.international"
+	AllocationGroupETFs          Key = "allocation.group.etfs"
+	AllocationGroupOther         Key = "allocation.group.other"
+	KeysUp                       Key = "keys.up"
+	KeysDown                     Key = "keys.down"
+	KeysOpen                     Key = "keys.open"
+	KeysQuit                     Key = "keys.quit"
+	KeysBack                     Key = "keys.back"
+	KeysReload                   Key = "keys.reload"
 )
 
 var messages = map[Locale]map[Key]string{
 	LocaleEN: {
-		MainMenuSubtitle:      "Portfolio navigator",
-		StocksName:            "Stocks",
-		MainMenuQuit:          "Quit",
-		StocksSubtitle:        "Listing all stocks",
-		StocksColumnAsset:     "Asset",
-		StocksColumnClass:     "Class",
-		StocksColumnQty:       "Qty",
-		StocksColumnAvgPrice:  "Avg Price",
-		StocksColumnPrice:     "Price",
-		StocksColumnVariation: "Variation (R$ / %)",
-		StocksLoading:         "Loading symbols...",
-		StocksEmpty:           "No assets to display.",
-		StocksTotal:           "Total",
-		StocksFixedIncome:     "Fixed Income",
-		KeysUp:                "up",
-		KeysDown:              "down",
-		KeysOpen:              "open",
-		KeysQuit:              "quit",
-		KeysBack:              "back",
-		KeysReload:            "reload",
+		MainMenuSubtitle:             "Portfolio navigator",
+		StocksName:                   "Stocks",
+		MainMenuQuit:                 "Quit",
+		StocksSubtitle:               "Listing all stocks",
+		StocksColumnAsset:            "Asset",
+		StocksColumnClass:            "Class",
+		StocksColumnQty:              "Qty",
+		StocksColumnAvgPrice:         "Avg Price",
+		StocksColumnPrice:            "Price",
+		StocksColumnVariation:        "Variation (R$ / %)",
+		StocksLoading:                "Loading symbols...",
+		StocksEmpty:                  "No assets to display.",
+		StocksTotal:                  "Total",
+		StocksFixedIncome:            "Fixed Income",
+		AllocationName:               "Allocation",
+		AllocationSubtitle:           "Portfolio allocation by class",
+		AllocationTotal:              "Total",
+		AllocationTarget:             "Target",
+		AllocationDetailSubtitle:     "Assets in group",
+		AllocationColumnValue:        "Value",
+		AllocationColumnShare:        "Share",
+		AllocationEmpty:              "No assets to display.",
+		AllocationGroupStocks:        "Stocks",
+		AllocationGroupFIIs:          "FIIs",
+		AllocationGroupFixedIncome:   "Fixed Income",
+		AllocationGroupInternational: "International",
+		AllocationGroupETFs:          "ETFs",
+		AllocationGroupOther:         "Other",
+		KeysUp:                       "up",
+		KeysDown:                     "down",
+		KeysOpen:                     "open",
+		KeysQuit:                     "quit",
+		KeysBack:                     "back",
+		KeysReload:                   "reload",
 	},
 	LocalePTBR: {
-		MainMenuSubtitle:      "Navegador de portfólio",
-		StocksName:            "Ações",
-		MainMenuQuit:          "Sair",
-		StocksSubtitle:        "Listando todas as ações",
-		StocksColumnAsset:     "Ativo",
-		StocksColumnClass:     "Classe",
-		StocksColumnQty:       "Qtd",
-		StocksColumnAvgPrice:  "Preço Médio",
-		StocksColumnPrice:     "Preço",
-		StocksColumnVariation: "Variação (R$ / %)",
-		StocksLoading:         "Carregando cotações...",
-		StocksEmpty:           "Nenhum ativo para exibir.",
-		StocksTotal:           "Total",
-		StocksFixedIncome:     "Renda Fixa",
-		KeysUp:                "cima",
-		KeysDown:              "baixo",
-		KeysOpen:              "abrir",
-		KeysQuit:              "sair",
-		KeysBack:              "voltar",
-		KeysReload:            "recarregar",
+		MainMenuSubtitle:             "Navegador de portfólio",
+		StocksName:                   "Ações",
+		MainMenuQuit:                 "Sair",
+		StocksSubtitle:               "Listando todas as ações",
+		StocksColumnAsset:            "Ativo",
+		StocksColumnClass:            "Classe",
+		StocksColumnQty:              "Qtd",
+		StocksColumnAvgPrice:         "Preço Médio",
+		StocksColumnPrice:            "Preço",
+		StocksColumnVariation:        "Variação (R$ / %)",
+		StocksLoading:                "Carregando cotações...",
+		StocksEmpty:                  "Nenhum ativo para exibir.",
+		StocksTotal:                  "Total",
+		StocksFixedIncome:            "Renda Fixa",
+		AllocationName:               "Alocação",
+		AllocationSubtitle:           "Alocação do portfólio por classe",
+		AllocationTotal:              "Total",
+		AllocationTarget:             "Meta",
+		AllocationDetailSubtitle:     "Ativos do grupo",
+		AllocationColumnValue:        "Valor",
+		AllocationColumnShare:        "Participação",
+		AllocationEmpty:              "Nenhum ativo para exibir.",
+		AllocationGroupStocks:        "Ações",
+		AllocationGroupFIIs:          "FIIs",
+		AllocationGroupFixedIncome:   "Renda Fixa",
+		AllocationGroupInternational: "Internacional", //nolint:misspell // Portuguese
+		AllocationGroupETFs:          "ETFs",
+		AllocationGroupOther:         "Outros",
+		KeysUp:                       "cima",
+		KeysDown:                     "baixo",
+		KeysOpen:                     "abrir",
+		KeysQuit:                     "sair",
+		KeysBack:                     "voltar",
+		KeysReload:                   "recarregar",
 	},
 }
 

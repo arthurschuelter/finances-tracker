@@ -10,6 +10,8 @@ type screen int
 const (
 	screenMainMenu screen = iota
 	screenStocks
+	screenAllocation
+	screenAllocationDetail
 )
 
 func (m Model) navigateTo(next screen) (Model, tea.Cmd) {
@@ -18,6 +20,12 @@ func (m Model) navigateTo(next screen) (Model, tea.Cmd) {
 		return m, nil
 	}
 	if next == screenStocks {
+		return m, nil
+	}
+	if next == screenAllocation {
+		return m, nil
+	}
+	if next == screenAllocationDetail {
 		return m, nil
 	}
 	return m, nil

@@ -10,7 +10,7 @@ api:
 	go run $(PKG)
 
 tui:
-	go run ./cmd/tui
+	go run ./cmd/tui -lang pt-BR
 
 build:
 	go build -o $(BINARY) $(PKG)

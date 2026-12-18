@@ -17,6 +17,7 @@ func opens(target screen) func(Model) (Model, tea.Cmd) {
 func mainMenuOptions(tr *i18n.Translator) []menuOption {
 	return []menuOption{
 		{tr.T(i18n.StocksName), opens(screenStocks)},
+		{tr.T(i18n.AllocationName), opens(screenAllocation)},
 		{tr.T(i18n.MainMenuQuit), func(m Model) (Model, tea.Cmd) { return m, tea.Quit }},
 	}
 }

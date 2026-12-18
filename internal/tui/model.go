@@ -18,20 +18,24 @@ const (
 )
 
 type Model struct {
-	url        string
-	tr         *i18n.Translator
-	assets     []Asset
-	symbols    []cache.Symbol
-	err        error
-	loading    bool
-	screen     screen
-	mainMenu   list.Model
-	table      table.Model
-	help       help.Model
-	menuKeys   menuKeyMap
-	stocksKeys stocksKeyMap
-	width      int
-	height     int
+	url                   string
+	tr                    *i18n.Translator
+	assets                []Asset
+	symbols               []cache.Symbol
+	err                   error
+	loading               bool
+	screen                screen
+	mainMenu              list.Model
+	table                 table.Model
+	help                  help.Model
+	menuKeys              menuKeyMap
+	stocksKeys            stocksKeyMap
+	allocationKeys        allocationKeyMap
+	allocationDetailKeys  allocationDetailKeyMap
+	allocationCursor      int
+	allocationDetailGroup int
+	width                 int
+	height                int
 }
 
 type Asset struct {
@@ -87,16 +91,18 @@ func New(url, assetsPath string, tr *i18n.Translator) Model {
 	}
 
 	m := Model{
-		url:        url,
-		tr:         tr,
-		assets:     assets,
-		loading:    true,
-		screen:     screenMainMenu,
-		help:       newHelp(),
-		menuKeys:   menuKeys(tr),
-		stocksKeys: stocksKeys(tr),
-		width:      80,
-		height:     24,
+		url:                  url,
+		tr:                   tr,
+		assets:               assets,
+		loading:              true,
+		screen:               screenMainMenu,
+		help:                 newHelp(),
+		menuKeys:             menuKeys(tr),
+		stocksKeys:           stocksKeys(tr),
+		allocationKeys:       allocationKeys(tr),
+		allocationDetailKeys: allocationDetailKeys(tr),
+		width:                80,
+		height:               24,
 	}
 	m.mainMenu = buildMainMenu(tr, m.width, max(1, m.height-5))
 	m.table = buildStocksTable(m)
@@ -130,10 +136,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 		m.layout()
 	case tea.KeyMsg:
-		if m.screen == screenMainMenu {
+		switch m.screen {
+		case screenMainMenu:
 			return m.updateMainMenu(msg)
+		case screenAllocation:
+			return m.updateAllocation(msg)
+		case screenAllocationDetail:
+			return m.updateAllocationDetail(msg)
+		default:
+			return m.updateStocks(msg)
 		}
-		return m.updateStocks(msg)
 	}
 	return m, nil
 }
